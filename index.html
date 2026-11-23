@@ -3374,6 +3374,10 @@ select.fi{padding-left:12px}
             <select class="fi" id="slp-ses" onchange="slpClsChange()">
               <option value="">সকল সেশন</option>
             </select></div>
+          <div class="fg"><label class="fl">পরীক্ষা</label>
+            <select class="fi" id="slp-exm">
+              <option value="">-- পরীক্ষা (ঐচ্ছিক) --</option>
+            </select></div>
           <div class="fg"><label class="fl">প্রতিষ্ঠান</label>
             <select class="fi" id="slp-inst">
               <option value="">সকল প্রতিষ্ঠান</option>
@@ -6093,9 +6097,19 @@ function slpInit(){
   fSes.innerHTML='<option value="">সকল সেশন</option>'+SESS.map(s=>`<option value="${esc(s.id)}">${esc(s.session_name)}</option>`).join('');
   fSes.value='';
   document.getElementById('slp-cls').innerHTML='<option value="">সকল শ্রেণি</option>';
+  document.getElementById('slp-exm').innerHTML='<option value="">-- পরীক্ষা (ঐচ্ছিক) --</option>';
 }
 function slpClsChange(){
   const sid=document.getElementById('slp-ses').value;
+  const exmSel=document.getElementById('slp-exm');
+  exmSel.innerHTML='<option value="">-- পরীক্ষা (ঐচ্ছিক) --</option>';
+  if(sid){
+    google.script.run.withSuccessHandler(res=>{
+      const list=(res&&res.data)||[];
+      exmSel.innerHTML='<option value="">-- পরীক্ষা (ঐচ্ছিক) --</option>'+list.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+      window._slpExams=list;
+    }).withFailureHandler(()=>{}).getExams(sid);
+  }
   const clsSel=document.getElementById('slp-cls');
   clsSel.innerHTML='<option value="">সকল শ্রেণি</option>';
   if(!sid)return;
@@ -6117,6 +6131,7 @@ function slpStyle(){
     html,body{margin:0;padding:0;background:#fff;color:#000}
     .slp-wrap{width:794px;padding:28px 26px;background:#fff}
     .slp-hd{text-align:center;border-bottom:2.5px solid #000;padding-bottom:10px;margin-bottom:14px}
+    .slp-ex{font-size:15px;font-weight:800;color:#000;margin-bottom:4px}
     .slp-t1{font-size:21px;font-weight:800;color:#000}
     .slp-t2{font-size:11.5px;color:#000;margin-top:3px}
     .slp-t3{font-size:14px;font-weight:700;color:#000;margin-top:8px;text-decoration:underline}
@@ -6147,7 +6162,9 @@ async function slpDownload(){
     if(!res.success){toast(res.message,'error');return;}
     const data=res.data||[];
     if(!data.length){toast('কোনো শিক্ষার্থী পাওয়া যায়নি','warning');return;}
-    await slpBuildPdf(data,{instV,sesV,clsV});
+    const exmEl=document.getElementById('slp-exm');
+    const exmName=exmEl&&exmEl.value?((window._slpExams||[]).find(e=>String(e.id)===String(exmEl.value))||{}).name||'':'';
+    await slpBuildPdf(data,{instV,sesV,clsV,exmName});
   }).withFailureHandler(()=>{btn.disabled=false;toast('তালিকা লোড ব্যর্থ','error');}).getStudents(filter);
 }
 async function slpBuildPdf(data, sel){
@@ -6178,6 +6195,7 @@ async function slpBuildPdf(data, sel){
       <style>${slpStyle()}</style></head><body>
       <div class="slp-wrap">
         <div class="slp-hd">
+          ${sel.exmName?`<div class="slp-ex">${esc(sel.exmName)}</div>`:''}
           <div class="slp-t1">${esc(instName)}</div>
           <div class="slp-t2">শিক্ষার্থী তালিকা</div>
           <div class="slp-t3">সেশন: ${esc(sesName)} &nbsp;|&nbsp; শ্রেণি: ${esc(clsName)}</div>
