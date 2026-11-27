@@ -239,6 +239,10 @@ body{min-height:100%;background:var(--bg);background-image:radial-gradient(circl
 .lic i{font-size:2rem;color:var(--al)}
 .lic-img{display:none;width:80px;height:80px;border-radius:50%;object-fit:cover;background:#fff;padding:3px;
   box-shadow:0 10px 30px rgba(26,60,94,.35),0 0 0 4px rgba(255,255,255,.9),0 0 0 5px rgba(234,179,8,.3)}
+.vch-layout{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:16px;align-items:start}
+.vch-prev-wrap{overflow:auto;background:#e5e7eb;border-radius:10px;padding:10px}
+.vch-prev-sc{transform-origin:top left}
+@media(max-width:900px){.vch-layout{grid-template-columns:1fr}}
 .l-brand{text-align:center;margin-bottom:22px}
 .l-brand .l-title{font-size:1.45rem;font-weight:800;color:var(--pr);letter-spacing:-.3px;line-height:1.25;word-break:break-word;overflow-wrap:anywhere}
 .l-meta{margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -2510,12 +2514,53 @@ select.fi{padding-left:12px}
       </div>
 
       <!-- ── FINANCE PAGE ── -->
+      <!-- ── VOUCHER PAGE ── -->
+      <div class="pv" id="pg-voucher">
+        <div class="ptb"><div><div class="pt"><i class="fas fa-receipt"></i> ভাউচার তৈরি</div>
+          <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> আয়-ব্যয় <i class="fas fa-chevron-right"></i> ভাউচার</div></div>
+          <button class="btn btn-sec" onclick="goPage('finance')"><i class="fas fa-arrow-left"></i> আয়-ব্যয়ে ফিরুন</button></div>
+        <div class="vch-layout">
+          <div class="card vch-form">
+            <div class="ch"><div class="ct"><i class="fas fa-pen-to-square"></i> ভাউচারের তথ্য</div></div>
+            <div style="display:flex;gap:9px;margin-bottom:12px">
+              <label class="pay-method-btn sel" id="vch-t-exp" onclick="vchType('ব্যয়',this)" style="flex:1"><input type="radio" name="vch-type" value="ব্যয়" checked><span style="font-weight:700;color:var(--er)">পেমেন্ট ভাউচার (ব্যয়)</span></label>
+              <label class="pay-method-btn" id="vch-t-inc" onclick="vchType('আয়',this)" style="flex:1"><input type="radio" name="vch-type" value="আয়"><span style="font-weight:700;color:var(--ok)">রিসিপ্ট ভাউচার (আয়)</span></label>
+            </div>
+            <div class="fgrid">
+              <div class="fg"><label class="fl">ভাউচার নং</label><input class="fi" id="vch-no" oninput="vchRender()"></div>
+              <div class="fg"><label class="fl">তারিখ</label><input class="fi" id="vch-date" type="date" oninput="vchRender()"></div>
+            </div>
+            <div class="fg"><label class="fl">সংস্থা/প্রতিষ্ঠানের নাম</label><input class="fi" id="vch-org" oninput="vchRender()"></div>
+            <div class="fg"><label class="fl">ঠিকানা ও মোবাইল (ঐচ্ছিক)</label><input class="fi" id="vch-addr" oninput="vchRender()"></div>
+            <div class="fgrid">
+              <div class="fg"><label class="fl" id="vch-party-lbl">প্রাপকের নাম</label><input class="fi" id="vch-party" oninput="vchRender()"></div>
+              <div class="fg"><label class="fl">মোবাইল (ঐচ্ছিক)</label><input class="fi" id="vch-pmob" oninput="vchRender()"></div>
+            </div>
+            <div class="fg"><label class="fl">বিবরণ ও টাকার পরিমাণ</label>
+              <div id="vch-items"></div>
+              <button class="btn btn-in btn-sm" type="button" onclick="vchAddItem()" style="margin-top:6px"><i class="fas fa-plus"></i> আইটেম যোগ</button></div>
+            <div class="fgrid">
+              <div class="fg"><label class="fl">পেমেন্ট পদ্ধতি</label>
+                <select class="fi" id="vch-method" onchange="vchRender()"><option>নগদ</option><option>বিকাশ</option><option>নগদ (মোবাইল)</option><option>ব্যাংক</option><option>চেক</option></select></div>
+              <div class="fg"><label class="fl">রেফারেন্স/ট্রানজেকশন নং (ঐচ্ছিক)</label><input class="fi" id="vch-ref" oninput="vchRender()"></div>
+            </div>
+            <div class="fg"><label class="fl">মন্তব্য (ঐচ্ছিক)</label><input class="fi" id="vch-note" oninput="vchRender()"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-pr" style="flex:1" onclick="vchDownload()"><i class="fas fa-file-pdf"></i> PDF ডাউনলোড</button>
+              <button class="btn btn-ok" style="flex:1" onclick="vchPrint()"><i class="fas fa-print"></i> প্রিন্ট</button>
+            </div>
+          </div>
+          <div class="vch-prev-wrap"><div class="vch-prev-sc" id="vch-prev-sc"><div id="vch-preview"></div></div></div>
+        </div>
+      </div>
+
       <div class="pv" id="pg-finance">
         <div class="ptb">
           <div><div class="pt"><i class="fas fa-scale-balanced"></i> আয়-ব্যয় ম্যানেজমেন্ট</div>
             <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> আয়-ব্যয়</div></div>
           <div style="display:flex;gap:9px;flex-wrap:wrap">
             <button class="btn btn-pr" onclick="openTrxAddMo()"><i class="fas fa-plus"></i> লেনদেন যুক্ত করুন</button>
+            <button class="btn btn-sec" onclick="goPage('voucher')"><i class="fas fa-receipt"></i> ভাউচার তৈরি</button>
             <button class="btn btn-in" onclick="finShowTab('report')"><i class="fas fa-chart-bar"></i> রিপোর্ট</button>
           </div>
         </div>
@@ -2892,6 +2937,16 @@ select.fi{padding-left:12px}
               <button class="btn btn-sm" onclick="adDownloadAllPdf()">
                 <i class="fas fa-file-pdf"></i> PDF ডাউনলোড</button>
             </div>
+          </div>
+          <div id="ad-auto-box" style="display:none;border:1px dashed var(--pr);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:rgba(30,58,95,.04)">
+            <div style="font-weight:700;margin-bottom:8px"><i class="fas fa-wand-magic-sparkles"></i> অটো রোল ও রেজি. নম্বর (এই শ্রেণির জন্য)</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+              <div><label class="fl">রোল শুরু হবে</label><input class="fi" id="ad-auto-roll" placeholder="যেমন: 1 বা ১" style="width:120px"></div>
+              <div><label class="fl">রেজি. নং শুরু হবে</label><input class="fi" id="ad-auto-reg" placeholder="যেমন: 2026001 বা ২০২৬০০১" style="width:160px"></div>
+              <label style="display:flex;gap:6px;align-items:center;font-size:.82rem"><input type="checkbox" id="ad-auto-over"> যাদের আছে তাদেরটাও বদলান</label>
+              <button class="btn btn-pr btn-sm" onclick="adAutoGen()"><i class="fas fa-bolt"></i> অটো তৈরি করুন</button>
+            </div>
+            <div style="font-size:.74rem;color:var(--mu);margin-top:6px">ফাঁকা ঘরগুলোতে দেওয়া নম্বর থেকে ক্রমানুসারে বসবে। পরে ম্যানুয়ালি বদলানো যাবে। ঘর ফাঁকা রাখলে সেই ফিল্ড বাদ থাকবে।</div>
           </div>
           <div class="tw">
             <table>
@@ -4488,6 +4543,7 @@ document.addEventListener('DOMContentLoaded',()=>{
           limg.style.display='block';
           if(lph)lph.style.display='none';
         }
+        window.__ORG={name:d.inst_name||'',address:d.address||'',mobile:d.mobile||'',logo:d.logo_url?toDriveDirectUrl(d.logo_url):''};
         window.__DRIVE_UPLOAD_WEBAPP=d.drive_upload_webapp||'';
         window.__DRIVE_UPLOAD_FOLDER=d.drive_upload_folder||'';
         window.__GLOBAL_STD_ALLOW=d.global_std_allow!==false;
@@ -4857,10 +4913,10 @@ function goPage(p,fromPop){
     const allowed = ['db'];
     if(CP.attendance) allowed.push('attend');
     if(CP.admit) allowed.push('admit');
-    if(CP.finance) allowed.push('finance');
+    if(CP.finance){ allowed.push('finance'); allowed.push('voucher'); }
     if(!allowed.includes(p)){ toast('এই পেজে আপনার অনুমতি নেই','error'); p='db'; }
   }
-  ['db','ses','cls','inst','inst-view','notice','pay-admin','pay-inst','pay-nums','members','events','exams','admit','attend','finance','stmt','apps','dapp','fee','std-add','std-list','std-list-pdf','inst-set','set','staff'].forEach(k=>{
+  ['db','ses','cls','inst','inst-view','notice','pay-admin','pay-inst','pay-nums','members','events','exams','admit','attend','finance','stmt','apps','dapp','fee','std-add','std-list','std-list-pdf','voucher','inst-set','set','staff'].forEach(k=>{
     const pg=document.getElementById('pg-'+k);if(pg)pg.classList.remove('active');
     const n=document.getElementById('nav-'+k);if(n)n.classList.remove('active');
   });
@@ -4916,6 +4972,7 @@ function goPage(p,fromPop){
     }
   }
   if(p==='std-list-pdf')slpInit();
+  if(p==='voucher')vchInit();
   if(p==='inst-set')instSetInit();
   if(p==='set'&&CR==='admin'){permPopulateSel();loadGlobalStdSetting();loadLoginIdCard();}
   if(p==='staff'&&CR==='admin'){staffLoad();}
@@ -8022,6 +8079,133 @@ function finShowTab(tab){
   if(isRep)repLoad();
 }
 
+
+// ================================================================
+// VOUCHER (ভাউচার)
+// ================================================================
+let _vchType='ব্যয়';
+function vchBn(n){return String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);}
+function vchWords(n){
+  n=Math.round(Number(n)||0);
+  if(n===0)return 'শূন্য';
+  const w=['','এক','দুই','তিন','চার','পাঁচ','ছয়','সাত','আট','নয়','দশ','এগারো','বারো','তেরো','চৌদ্দ','পনেরো','ষোল','সতেরো','আঠারো','উনিশ','বিশ','একুশ','বাইশ','তেইশ','চব্বিশ','পঁচিশ','ছাব্বিশ','সাতাশ','আটাশ','ঊনত্রিশ','ত্রিশ','একত্রিশ','বত্রিশ','তেত্রিশ','চৌত্রিশ','পঁয়ত্রিশ','ছত্রিশ','সাঁইত্রিশ','আটত্রিশ','ঊনচল্লিশ','চল্লিশ','একচল্লিশ','বিয়াল্লিশ','তেতাল্লিশ','চুয়াল্লিশ','পঁয়তাল্লিশ','ছেচল্লিশ','সাতচল্লিশ','আটচল্লিশ','ঊনপঞ্চাশ','পঞ্চাশ','একান্ন','বায়ান্ন','তেপ্পান্ন','চুয়ান্ন','পঞ্চান্ন','ছাপ্পান্ন','সাতান্ন','আটান্ন','ঊনষাট','ষাট','একষট্টি','বাষট্টি','তেষট্টি','চৌষট্টি','পঁয়ষট্টি','ছেষট্টি','সাতষট্টি','আটষট্টি','ঊনসত্তর','সত্তর','একাত্তর','বাহাত্তর','তিয়াত্তর','চুয়াত্তর','পঁচাত্তর','ছিয়াত্তর','সাতাত্তর','আটাত্তর','ঊনআশি','আশি','একাশি','বিরাশি','তিরাশি','চুরাশি','পঁচাশি','ছিয়াশি','সাতাশি','আটাশি','ঊননব্বই','নব্বই','একানব্বই','বিরানব্বই','তিরানব্বই','চুরানব্বই','পঁচানব্বই','ছিয়ানব্বই','সাতানব্বই','আটানব্বই','নিরানব্বই'];
+  const parts=[];
+  const cr=Math.floor(n/10000000); n%=10000000;
+  const lk=Math.floor(n/100000); n%=100000;
+  const th=Math.floor(n/1000); n%=1000;
+  const hn=Math.floor(n/100); n%=100;
+  if(cr)parts.push(w[cr%100]+' কোটি');
+  if(lk)parts.push(w[lk]+' লক্ষ');
+  if(th)parts.push(w[th]+' হাজার');
+  if(hn)parts.push(w[hn]+'শত');
+  if(n)parts.push(w[n]);
+  return parts.join(' ');
+}
+function vchInit(){
+  const o=window.__ORG||{};
+  const org=document.getElementById('vch-org');
+  if(!org.value){
+    let nm=o.name||'';
+    if(CR==='institution'){const it=INST.find(x=>String(x.id)===String(CUR_INST_ROW_ID));if(it&&it.inst_name)nm=it.inst_name;}
+    org.value=nm;
+  }
+  const ad=document.getElementById('vch-addr');
+  if(!ad.value) ad.value=[o.address,o.mobile].filter(Boolean).join(' | ');
+  const dt=document.getElementById('vch-date'); if(!dt.value)dt.value=new Date().toISOString().slice(0,10);
+  const no=document.getElementById('vch-no'); if(!no.value)no.value='V-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+String(Math.floor(Math.random()*900)+100);
+  if(!document.querySelector('#vch-items .vch-row')) vchAddItem();
+  vchRender();
+}
+function vchType(t,lbl){
+  _vchType=t;
+  document.querySelectorAll('#pg-voucher .pay-method-btn').forEach(b=>b.classList.remove('sel'));
+  lbl.classList.add('sel');
+  document.getElementById('vch-party-lbl').textContent=t==='ব্যয়'?'প্রাপকের নাম':'প্রদানকারীর নাম';
+  vchRender();
+}
+function vchAddItem(){
+  const d=document.createElement('div');
+  d.className='vch-row';d.style.cssText='display:flex;gap:6px;margin-bottom:6px';
+  d.innerHTML='<input class="fi" placeholder="বিবরণ" style="flex:1" oninput="vchRender()"><input class="fi" type="number" min="0" placeholder="৳" style="width:100px" oninput="vchRender()"><button class="btn btn-er btn-sm" type="button" onclick="this.parentNode.remove();vchRender()"><i class="fas fa-times"></i></button>';
+  document.getElementById('vch-items').appendChild(d);
+}
+function vchHtml(){
+  const g=id=>document.getElementById(id).value.trim();
+  const isExp=_vchType==='ব্যয়';
+  const col=isExp?'#9b1c1c':'#0f5132';
+  const items=[...document.querySelectorAll('#vch-items .vch-row')].map(r=>{const i=r.querySelectorAll('input');return{d:i[0].value.trim(),a:parseFloat(i[1].value)||0};}).filter(x=>x.d||x.a);
+  const total=items.reduce((a,b)=>a+b.a,0);
+  const dt=g('vch-date')?new Date(g('vch-date')).toLocaleDateString('bn-BD',{year:'numeric',month:'long',day:'numeric'}):'';
+  const o=window.__ORG||{};
+  const rows=items.map((x,i)=>`<tr><td style="text-align:center">${vchBn(i+1)}</td><td>${esc(x.d)}</td><td style="text-align:right">${x.a?vchBn(x.a.toLocaleString('en-IN')):''}</td></tr>`).join('')||'<tr><td colspan="3" style="text-align:center;color:#999;padding:18px">—</td></tr>';
+  return `<div class="vch-doc" style="width:794px;min-height:560px;background:#fff;padding:22px;font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#111;box-sizing:border-box">
+  <div style="border:3px double ${col};padding:6px"><div style="border:1px solid ${col};padding:22px 26px;position:relative;overflow:hidden">
+    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);font-size:84px;font-weight:900;color:${col};opacity:.05;white-space:nowrap">${isExp?'পরিশোধিত':'গৃহীত'}</div>
+    <div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid ${col};padding-bottom:12px;position:relative">
+      ${o.logo?`<img src="${esc(o.logo)}" crossorigin="anonymous" style="width:64px;height:64px;object-fit:contain">`:''}
+      <div style="flex:1;text-align:center"><div style="font-size:24px;font-weight:800;color:${col};line-height:1.2">${esc(g('vch-org'))}</div>
+      <div style="font-size:11.5px;margin-top:3px">${esc(g('vch-addr'))}</div></div>
+      ${o.logo?'<div style="width:64px"></div>':''}
+    </div>
+    <div style="text-align:center;margin:14px 0 12px;position:relative"><span style="display:inline-block;background:${col};color:#fff;font-size:15px;font-weight:800;padding:5px 30px;border-radius:20px;letter-spacing:.5px">${isExp?'পেমেন্ট ভাউচার':'রিসিপ্ট ভাউচার'}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:10px;position:relative"><div>ভাউচার নং: <b>${esc(g('vch-no'))}</b></div><div>তারিখ: <b>${esc(dt)}</b></div></div>
+    <div style="font-size:13px;margin-bottom:12px;line-height:1.9;position:relative">
+      <div>${isExp?'প্রাপকের নাম':'প্রদানকারীর নাম'}: <b style="border-bottom:1px dotted #000;padding:0 8px">${esc(g('vch-party'))||'&nbsp;'}</b>${g('vch-pmob')?` &nbsp; মোবাইল: <b>${esc(g('vch-pmob'))}</b>`:''}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;position:relative">
+      <thead><tr style="background:${col};color:#fff"><th style="border:1px solid ${col};padding:6px;width:50px">ক্র.</th><th style="border:1px solid ${col};padding:6px">বিবরণ</th><th style="border:1px solid ${col};padding:6px;width:130px">টাকা</th></tr></thead>
+      <tbody>${rows.replace(/<td/g,'<td style="border:1px solid #444;padding:6px"').replace(/<td style="border:1px solid #444;padding:6px" style="/g,'<td style="border:1px solid #444;padding:6px;')}</tbody>
+      <tfoot><tr><td colspan="2" style="border:1px solid #444;padding:7px;text-align:right;font-weight:800">সর্বমোট</td><td style="border:1px solid #444;padding:7px;text-align:right;font-weight:800;background:#f3f4f6">৳ ${vchBn(total.toLocaleString('en-IN'))}</td></tr></tfoot>
+    </table>
+    <div style="font-size:12.5px;margin-top:10px;position:relative">কথায়: <b>${esc(vchWords(total))} টাকা মাত্র।</b></div>
+    <div style="font-size:12px;margin-top:6px;position:relative">পেমেন্ট পদ্ধতি: <b>${esc(g('vch-method'))}</b>${g('vch-ref')?` &nbsp;|&nbsp; রেফারেন্স: <b>${esc(g('vch-ref'))}</b>`:''}</div>
+    ${g('vch-note')?`<div style="font-size:12px;margin-top:6px;position:relative">মন্তব্য: ${esc(g('vch-note'))}</div>`:''}
+    <div style="display:flex;justify-content:space-between;margin-top:54px;font-size:11.5px;position:relative;gap:14px">
+      <div style="flex:1;text-align:center;border-top:1px solid #000;padding-top:4px">${isExp?'প্রাপকের স্বাক্ষর':'প্রদানকারীর স্বাক্ষর'}</div>
+      <div style="flex:1;text-align:center;border-top:1px solid #000;padding-top:4px">প্রস্তুতকারক</div>
+      <div style="flex:1;text-align:center;border-top:1px solid #000;padding-top:4px">হিসাবরক্ষক</div>
+      <div style="flex:1;text-align:center;border-top:1px solid #000;padding-top:4px">অনুমোদনকারী</div>
+    </div>
+  </div></div></div>`;
+}
+function vchRender(){
+  const p=document.getElementById('vch-preview'); if(!p)return;
+  p.innerHTML=vchHtml();
+  const wrap=document.querySelector('.vch-prev-wrap');
+  const sc=document.getElementById('vch-prev-sc');
+  const k=Math.min(1,(wrap.clientWidth-20)/794);
+  sc.style.transform=`scale(${k})`;
+  sc.style.height=(p.firstElementChild.offsetHeight*k)+'px';
+  sc.style.width='794px';
+}
+async function vchDownload(){
+  try{
+    await adLoadPdfLibs();
+    toast('PDF প্রস্তুত হচ্ছে...','warning');
+    const host=document.createElement('div');
+    host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+    host.innerHTML=vchHtml();
+    document.body.appendChild(host);
+    await new Promise(r=>setTimeout(r,350));
+    const el=host.firstElementChild;
+    const canvas=await window.html2canvas(el,{scale:3,useCORS:true,backgroundColor:'#fff',logging:false});
+    const pdf=new window.jspdf.jsPDF('p','mm','a4');
+    const w=190,h=Math.min(canvas.height*w/canvas.width,277);
+    pdf.addImage(canvas.toDataURL('image/jpeg',1.0),'JPEG',10,10,w,h,undefined,'FAST');
+    document.body.removeChild(host);
+    daSavePdf(pdf,'voucher-'+(document.getElementById('vch-no').value||Date.now())+'.pdf');
+    toast('PDF ডাউনলোড সম্পন্ন');
+  }catch(e){toast('PDF তৈরি ব্যর্থ: '+e.message,'error');}
+}
+function vchPrint(){
+  const full=`<!doctype html><html><head><meta charset="utf-8"><title>ভাউচার</title><style>@page{size:A4;margin:10mm}body{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${vchHtml()}</body></html>`;
+  if(daPrintHtml(full,'ভাউচার'))return;
+  const w=window.open('','_blank');
+  if(!w){toast('পপ-আপ ব্লকার বন্ধ করুন','warning');return;}
+  w.document.write(full+'<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>');
+  w.document.close();
+}
+
 // ── Load events for a session (add form) ──
 function finSesChange(){
   const sel=document.getElementById('fin-add-ses');
@@ -8869,6 +9053,7 @@ function adStdRender(){
   document.getElementById('ad-std-cnt-lbl').textContent=AD_STDS.length+' জন';
   if(!AD_STDS.length){tb.innerHTML='<tr><td colspan="6" class="te">কোনো শিক্ষার্থী নেই</td></tr>';return;}
   const isInst = CR==='institution';
+  const ab=document.getElementById('ad-auto-box'); if(ab) ab.style.display=isInst?'none':'';
   tb.innerHTML=AD_STDS.map((s,i)=>`
     <tr>
       <td>${i+1}</td>
@@ -8878,6 +9063,53 @@ function adStdRender(){
       <td>${isInst?esc(s.reg_no||''):`<input class="fi" style="max-width:110px;padding:5px 8px" value="${esc(s.reg_no||'')}" onblur="adSaveStdField('${esc(s.id)}','reg_no',this.value,${i})">`}</td>
       <td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-pr btn-sm" onclick="adPrintOne(${i})"><i class="fas fa-print"></i> প্রবেশপত্র</button><button class="btn btn-sm" onclick="adDownloadOnePdf(${i})"><i class="fas fa-file-pdf"></i> PDF</button></div></td>
     </tr>`).join('');
+}
+
+// অটো রোল/রেজি. নম্বর — শুরুর নম্বর থেকে ক্রমানুসারে (প্রিফিক্স ও শূন্য-প্যাডিং বজায় থাকে, যেমন R-001 → R-002)
+function adEn(v){return String(v).replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));}
+function adToBn(v){return String(v).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);}
+function adSeq(start){
+  // বাংলা (০-৯) ও ইংরেজি (0-9) উভয় অঙ্ক সাপোর্ট; আউটপুট শুরুর নম্বরের লিপিতেই হবে
+  const m=String(start).trim().match(/^(.*?)([0-9০-৯]+)$/);
+  if(!m) return null;
+  return {pre:m[1],n:parseInt(adEn(m[2]),10),len:m[2].length,bn:/[০-৯]/.test(m[2])};
+}
+function adAutoGen(){
+  if(!AD_STDS.length){toast('শিক্ষার্থী নেই','warning');return;}
+  const rs=document.getElementById('ad-auto-roll').value.trim();
+  const gs=document.getElementById('ad-auto-reg').value.trim();
+  const over=document.getElementById('ad-auto-over').checked;
+  if(!rs&&!gs){toast('রোল বা রেজি. নম্বরের শুরুর মান দিন','warning');return;}
+  const jobs=[['roll',rs],['reg_no',gs]].filter(j=>j[1]);
+  for(const j of jobs){ if(!adSeq(j[1])){toast('নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে','warning');return;} }
+  const changes=[]; // {idx,id,roll?,reg_no?}
+  jobs.forEach(([field,start])=>{
+    const q=adSeq(start);
+    let n=q.n;
+    const used=new Set();
+    if(!over) AD_STDS.forEach(s=>{ if(s[field]) used.add(adEn(s[field])); });
+    const fmt=v=>{const d=String(v).padStart(q.len,'0');return q.pre+(q.bn?adToBn(d):d);};
+    AD_STDS.forEach((s,i)=>{
+      if(!over && s[field]) return;
+      while(used.has(adEn(fmt(n)))) n++;
+      const val=fmt(n); n++;
+      let c=changes.find(x=>x.idx===i);
+      if(!c){c={idx:i,id:s.id};changes.push(c);}
+      c[field]=val;
+    });
+  });
+  if(!changes.length){toast('সব শিক্ষার্থীর নম্বর আগে থেকেই আছে','warning');return;}
+  let done=0,fail=0;
+  toast(changes.length+' জনের নম্বর সংরক্ষণ হচ্ছে...','warning');
+  changes.forEach(c=>{
+    const d={id:c.id};
+    if(c.roll!==undefined){d.roll=c.roll;AD_STDS[c.idx].roll=c.roll;}
+    if(c.reg_no!==undefined){d.reg_no=c.reg_no;AD_STDS[c.idx].reg_no=c.reg_no;}
+    google.script.run.withSuccessHandler(r=>{
+      if(r&&r.success===false)fail++; done++;
+      if(done===changes.length){adStdRender();toast(fail?('সম্পন্ন, ব্যর্থ '+fail+' টি'):'অটো নম্বর তৈরি সম্পন্ন',fail?'warning':undefined);}
+    }).withFailureHandler(()=>{fail++;done++;if(done===changes.length){adStdRender();toast('সম্পন্ন, ব্যর্থ '+fail+' টি','warning');}}).updateStudentRegRoll(d);
+  });
 }
 function adSaveStdField(id,field,val,idx){
   const cur=AD_STDS[idx];if(!cur)return;
