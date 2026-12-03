@@ -9,7 +9,7 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -24,6 +24,8 @@
     measurementId: "G-47HQ442SRK"
   };
   window.addEventListener('error', function(e){
+    // ক্রস-অরিজিন (CDN) স্ক্রিপ্টের অস্পষ্ট "Script error." — ফাইল/লাইন ছাড়া, কিছু করার নেই; পপ-আপ দেখাবো না
+    if((e.message==='Script error.'||e.message==='Script error')&&!e.filename){ try{console.warn('Cross-origin script error (ignored)');}catch(x){} return; }
     try{ alert('JS ত্রুটি: '+(e.message||'')+' | ফাইল: '+(e.filename||'')+' লাইন:'+(e.lineno||'')); }catch(x){}
   });
   window.addEventListener('unhandledrejection', function(e){
@@ -239,6 +241,23 @@ body{min-height:100%;background:var(--bg);background-image:radial-gradient(circl
 .lic i{font-size:2rem;color:var(--al)}
 .lic-img{display:none;width:80px;height:80px;border-radius:50%;object-fit:cover;background:#fff;padding:3px;
   box-shadow:0 10px 30px rgba(26,60,94,.35),0 0 0 4px rgba(255,255,255,.9),0 0 0 5px rgba(234,179,8,.3)}
+
+/* ---- সুন্দর পপ-আপ ---- */
+.pp-ov{position:fixed;inset:0;background:rgba(11,31,58,.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:100000;padding:18px;animation:ppIn .18s ease}
+.pp-bx{background:var(--ca);color:var(--tx);border-radius:18px;max-width:380px;width:100%;padding:26px 22px 18px;text-align:center;box-shadow:var(--sd);animation:ppPop .22s cubic-bezier(.2,1.2,.4,1)}
+.pp-ic{width:62px;height:62px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:1.7rem}
+.pp-ic.success{background:rgba(16,185,129,.14);color:var(--ok)}
+.pp-ic.warning{background:rgba(245,158,11,.16);color:var(--wa)}
+.pp-ic.error{background:rgba(239,68,68,.14);color:var(--er)}
+.pp-ic.info{background:rgba(14,165,233,.14);color:var(--in)}
+.pp-t{font-size:1.1rem;font-weight:800;margin-bottom:6px}
+.pp-m{font-size:.9rem;color:var(--mu);line-height:1.6;white-space:pre-line}
+.pp-bt{display:flex;gap:10px;margin-top:18px}
+.pp-bt button{flex:1;padding:10px 14px;border:none;border-radius:10px;font-family:inherit;font-size:.92rem;font-weight:700;cursor:pointer;background:var(--pr);color:#fff}
+.pp-bt button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+.pp-bt button.dng{background:var(--er)}
+@keyframes ppIn{from{opacity:0}to{opacity:1}}
+@keyframes ppPop{from{transform:scale(.88);opacity:0}to{transform:scale(1);opacity:1}}
 .vch-layout{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:16px;align-items:start}
 .vch-prev-wrap{overflow:auto;background:#e5e7eb;border-radius:10px;padding:10px}
 .vch-prev-sc{transform-origin:top left}
@@ -9192,13 +9211,12 @@ function adSeq(start){
   return {pre:m[1],n:parseInt(adEn(m[2]),10),len:m[2].length,bn:/[০-৯]/.test(m[2])};
 }
 function adAutoGen(){
-  if(!AD_STDS.length){toast('শিক্ষার্থী নেই','warning');return;}
   const rs=document.getElementById('ad-auto-roll').value.trim();
   const gs=document.getElementById('ad-auto-reg').value.trim();
   const over=document.getElementById('ad-auto-over').checked;
-  if(!rs&&!gs){toast('রোল বা রেজি. নম্বরের শুরুর মান দিন','warning');return;}
+  if(!rs&&!gs){showPopup({type:'warning',title:'শুরুর নম্বর দিন',msg:'রোল বা রেজি. নম্বরের অন্তত একটির শুরুর মান লিখুন, তারপর “অটো তৈরি করুন” চাপুন।'});return;}
   const jobs=[['roll',rs],['reg_no',gs]].filter(j=>j[1]);
-  for(const j of jobs){ if(!adSeq(j[1])){toast('নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে','warning');return;} }
+  for(const j of jobs){ if(!adSeq(j[1])){showPopup({type:'warning',title:'নম্বরটি সঠিক নয়',msg:'নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে। যেমন: ১, 101, R-001'});return;} }
   const changes=[]; // {idx,id,roll?,reg_no?}
   const cfg={};
   jobs.forEach(([field,start])=>{
@@ -9219,7 +9237,9 @@ function adAutoGen(){
   });
   const clsId=document.getElementById('ad-cls').value;
   if(clsId&&Object.keys(cfg).length) google.script.run.withSuccessHandler(()=>adAutoStatus()).withFailureHandler(()=>{}).saveClassNumbering(clsId,cfg,[clsId,...AD_GRP]);
-  if(!changes.length){toast('নতুন শিক্ষার্থীদের জন্য শুরুর নম্বর সংরক্ষিত হয়েছে','warning');return;}
+  const fv=q=>q?(q.pre||'')+(q.bn?adToBn(String(q.n).padStart(q.len,'0')):String(q.n).padStart(q.len,'0')):'—';
+  const nextTxt='পরবর্তী নতুন শিক্ষার্থীর রোল: '+fv(cfg.roll)+'\nরেজি.: '+fv(cfg.reg);
+  if(!changes.length){showPopup({type:'success',title:'অটো নম্বর চালু হয়েছে',msg:(AD_STDS.length?'সবার নম্বর আগে থেকেই আছে।\n':'')+'এখন থেকে এই শ্রেণিতে নতুন শিক্ষার্থী যুক্ত বা অনুমোদন হলে নম্বর নিজে থেকেই বসবে।\n\n'+nextTxt});return;}
   let done=0,fail=0;
   toast(changes.length+' জনের নম্বর সংরক্ষণ হচ্ছে...','warning');
   changes.forEach(c=>{
@@ -9228,10 +9248,28 @@ function adAutoGen(){
     if(c.reg_no!==undefined){d.reg_no=c.reg_no;AD_STDS[c.idx].reg_no=c.reg_no;}
     google.script.run.withSuccessHandler(r=>{
       if(r&&r.success===false)fail++; done++;
-      if(done===changes.length){adStdRender();toast(fail?('সম্পন্ন, ব্যর্থ '+fail+' টি'):'অটো নম্বর তৈরি সম্পন্ন',fail?'warning':undefined);}
-    }).withFailureHandler(()=>{fail++;done++;if(done===changes.length){adStdRender();toast('সম্পন্ন, ব্যর্থ '+fail+' টি','warning');}}).updateStudentRegRoll(d);
+      if(done===changes.length){adStdRender();showPopup(fail?{type:'warning',title:'আংশিক সম্পন্ন',msg:(changes.length-fail)+' জনের নম্বর বসেছে, '+fail+' জনের ব্যর্থ হয়েছে। আবার চেষ্টা করুন।'}:{type:'success',title:'অটো নম্বর তৈরি সম্পন্ন',msg:changes.length+' জন শিক্ষার্থীর রোল/রেজি. নম্বর বসেছে।\nঅটো নম্বর এখন চালু — নতুন শিক্ষার্থীরা পরের নম্বর পাবে।\n\n'+nextTxt});}
+    }).withFailureHandler(()=>{fail++;done++;if(done===changes.length){adStdRender();showPopup({type:'warning',title:'আংশিক সম্পন্ন',msg:fail+' জনের নম্বর সংরক্ষণ ব্যর্থ হয়েছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।'});}}).updateStudentRegRoll(d);
   });
 }
+
+// সুন্দর পপ-আপ: showPopup({type,title,msg,ok}) / popupConfirm({type,title,msg,ok,cancel,danger}) → Promise<bool>
+function showPopup(o){
+  return new Promise(res=>{
+    o=o||{};
+    const t=o.type||'info';
+    const icon={success:'fa-circle-check',warning:'fa-triangle-exclamation',error:'fa-circle-xmark',info:'fa-circle-info'}[t]||'fa-circle-info';
+    const ov=document.createElement('div');ov.className='pp-ov';
+    ov.innerHTML=`<div class="pp-bx" role="dialog"><div class="pp-ic ${t}"><i class="fas ${icon}"></i></div>
+      <div class="pp-t">${esc(o.title||'')}</div><div class="pp-m">${esc(o.msg||'')}</div>
+      <div class="pp-bt">${o.cancel?`<button class="sec" data-r="0">${esc(o.cancel)}</button>`:''}<button class="${o.danger?'dng':''}" data-r="1">${esc(o.ok||'ঠিক আছে')}</button></div></div>`;
+    const close=v=>{ov.remove();res(v);};
+    ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b)close(b.dataset.r==='1');else if(e.target===ov&&!o.cancel)close(true);});
+    document.body.appendChild(ov);
+    const f=ov.querySelector('button[data-r="1"]');if(f)f.focus();
+  });
+}
+function popupConfirm(o){ return showPopup({...o,cancel:o.cancel||'বাতিল'}); }
 function adAutoSetUi(on,text){
   const tg=document.getElementById('ad-auto-tg'),row=document.getElementById('ad-auto-tg-row'),st=document.getElementById('ad-auto-state'),ds=document.getElementById('ad-auto-status');
   if(tg)tg.checked=!!on;
@@ -9250,16 +9288,16 @@ function adAutoStatus(){
     adAutoSetUi(true,'পরবর্তী নতুন শিক্ষার্থীর রোল: '+f(c.roll)+' | রেজি.: '+f(c.reg));
   }).withFailureHandler(()=>{}).getClassNumbering(cid);
 }
-function adAutoToggle(cb){
+async function adAutoToggle(cb){
   const cid=document.getElementById('ad-cls').value; if(!cid){cb.checked=false;return;}
   if(cb.checked){
-    // চালু করতে শুরুর নম্বর লাগে — "অটো তৈরি করুন" দিয়েই চালু হয়
-    toast('শুরুর নম্বর দিয়ে "অটো তৈরি করুন" চাপলে চালু হবে','warning');
     adAutoStatus();
+    showPopup({type:'info',title:'অটো নম্বর চালু করবেন কীভাবে?',msg:'উপরের ঘরে রোল ও রেজি. নম্বরের শুরুর মান লিখে “অটো তৈরি করুন” চাপুন। তাহলেই এই সুইচ চালু হবে।'});
     return;
   }
-  if(!confirm('অটো নম্বর বন্ধ করবেন? নতুন শিক্ষার্থীরা আর নিজে থেকে রোল/রেজি. পাবে না।')){cb.checked=true;return;}
-  google.script.run.withSuccessHandler(r=>{toast(r.message);adAutoStatus();}).withFailureHandler(()=>{adAutoStatus();}).clearClassNumbering(cid);
+  const yes=await popupConfirm({type:'warning',title:'অটো নম্বর বন্ধ করবেন?',msg:'বন্ধ করলে নতুন শিক্ষার্থীরা আর নিজে থেকে রোল/রেজি. নম্বর পাবে না। আগের নম্বরগুলো যেমন আছে তেমনই থাকবে।',ok:'হ্যাঁ, বন্ধ করুন',cancel:'না, চালু থাক',danger:true});
+  if(!yes){cb.checked=true;return;}
+  google.script.run.withSuccessHandler(r=>{showPopup({type:'success',title:'অটো নম্বর বন্ধ হয়েছে',msg:'নতুন শিক্ষার্থীদের নম্বর এখন ম্যানুয়ালি দিতে হবে। আবার চালু করতে শুরুর নম্বর দিয়ে “অটো তৈরি করুন” চাপুন।'});adAutoStatus();}).withFailureHandler(()=>{adAutoStatus();}).clearClassNumbering(cid);
 }
 function adSaveStdField(id,field,val,idx){
   const cur=AD_STDS[idx];if(!cur)return;
@@ -9944,7 +9982,7 @@ async function atDownloadPdf(){
     toast('PDF ডাউনলোড সম্পন্ন','success');
   }catch(e){toast('PDF তৈরি ব্যর্থ: '+e.message,'error');}
 }
-function atStartScan(){
+async function atStartScan(){
   const sid=document.getElementById('at-ses').value;
   if(!sid){toast('সেশন বেছে নিন','warning');return;}
   if(typeof Html5Qrcode==='undefined'){toast('QR লাইব্রেরি লোড হয়নি','error');return;}
@@ -9958,19 +9996,28 @@ function atStartScan(){
     atOfferNewTab();return;
   }
   document.getElementById('at-scan-card').style.display='';
-  if(AT_SCANNER){atStopScan();}
-  AT_SCANNER=new Html5Qrcode("at-reader");
-  AT_SCANNER.start({facingMode:"environment"},{fps:10,qrbox:{width:240,height:240}},
-    txt=>atHandleScan(txt),
-    ()=>{}
-  ).then(()=>{document.getElementById('at-scan-status').textContent='স্ক্যান চলছে...';})
-   .catch(e=>{
-     // ফলব্যাক: user facing camera
-     AT_SCANNER.start({facingMode:"user"},{fps:10,qrbox:{width:240,height:240}},
-       txt=>atHandleScan(txt),()=>{})
-       .then(()=>{document.getElementById('at-scan-status').textContent='স্ক্যান চলছে (ফ্রন্ট ক্যাম)...';})
-       .catch(e2=>{toast('ক্যামেরা চালু হয়নি: '+(e2&&e2.message?e2.message:e2),'error');atOfferNewTab();});
-   });
+  await atStopScan(); // আগের স্ক্যানার (চললে) নিরাপদে বন্ধ
+  const cfg={fps:10,qrbox:{width:240,height:240}};
+  const sc=new Html5Qrcode("at-reader");
+  AT_SCANNER=sc;
+  const st=document.getElementById('at-scan-status');
+  const fail=e=>{
+    AT_SCANNER=null;
+    try{sc.clear();}catch(x){}
+    const m=(e&&e.message)?e.message:String(e||'');
+    if(st) st.textContent='ক্যামেরা চালু হয়নি';
+    showPopup({type:'error',title:'ক্যামেরা চালু হয়নি',msg:'ক্যামেরার অনুমতি দিয়েছেন কিনা দেখুন (ব্রাউজারের ঠিকানার পাশের তালা/সেটিংস থেকে)। ক্যামেরা সাধারণত https লিংকে (যেমন github.io) চলে — ফোনের ফাইল ম্যানেজার থেকে সরাসরি ফাইল খুলে চালালে ক্যামেরা নাও চলতে পারে। চাইলে নিচের ঘরে রেজি./রোল ম্যানুয়ালি দিয়েও উপস্থিতি নিতে পারেন।'+(m?'\n\n('+m+')':'')});
+    atOfferNewTab();
+  };
+  try{
+    await sc.start({facingMode:"environment"},cfg,txt=>atHandleScan(txt),()=>{});
+    if(st) st.textContent='স্ক্যান চলছে...';
+  }catch(e){
+    try{
+      await sc.start({facingMode:"user"},cfg,txt=>atHandleScan(txt),()=>{});
+      if(st) st.textContent='স্ক্যান চলছে (ফ্রন্ট ক্যাম)...';
+    }catch(e2){ fail(e2); }
+  }
 }
 function atOfferNewTab(){
   const st=document.getElementById('at-scan-status');
@@ -9979,12 +10026,19 @@ function atOfferNewTab(){
   }
   document.getElementById('at-scan-card').style.display='';
 }
-function atStopScan(){
-  if(AT_SCANNER){
-    AT_SCANNER.stop().then(()=>AT_SCANNER.clear()).catch(()=>{});
-    AT_SCANNER=null;
-    document.getElementById('at-scan-status').textContent='বন্ধ';
+async function atStopScan(){
+  const sc=AT_SCANNER;
+  AT_SCANNER=null;
+  const st=document.getElementById('at-scan-status');
+  if(sc){
+    try{
+      // শুধু চলমান (২) বা বিরতি (৩) অবস্থায় stop() — নাহলে লাইব্রেরি ত্রুটি দেয়
+      const state=sc.getState?sc.getState():0;
+      if(state===2||state===3) await sc.stop();
+    }catch(e){}
+    try{sc.clear();}catch(e){}
   }
+  if(st) st.textContent='বন্ধ';
 }
 function atHandleScan(txt){
   // de-dup: same code within 3 sec
@@ -10079,7 +10133,7 @@ let AT_OCR_STREAM=null;
 async function atOcrStart(){
   if(typeof Tesseract==='undefined'){toast('OCR লাইব্রেরি লোড হয়নি, একটু পর আবার চেষ্টা করুন','error');return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('এই ব্রাউজারে ক্যামেরা সাপোর্ট নেই','error');return;}
-  atStopScan(); // QR স্ক্যানার বন্ধ করে ক্যামেরা মুক্ত করো
+  await atStopScan(); // QR স্ক্যানার বন্ধ করে ক্যামেরা মুক্ত করো
   const btn=document.getElementById('at-ocr-btn');
   const status=document.getElementById('at-ocr-status');
   const box=document.getElementById('at-ocr-box');
