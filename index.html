@@ -2945,8 +2945,20 @@ select.fi{padding-left:12px}
               <div><label class="fl">রেজি. নং শুরু হবে</label><input class="fi" id="ad-auto-reg" placeholder="যেমন: 2026001 বা ২০২৬০০১" style="width:160px"></div>
               <label style="display:flex;gap:6px;align-items:center;font-size:.82rem"><input type="checkbox" id="ad-auto-over"> যাদের আছে তাদেরটাও বদলান</label>
               <button class="btn btn-pr btn-sm" onclick="adAutoGen()"><i class="fas fa-bolt"></i> অটো তৈরি করুন</button>
+              <button class="btn btn-er btn-sm" onclick="adAutoOff()"><i class="fas fa-ban"></i> অটো বন্ধ</button>
             </div>
-            <div style="font-size:.74rem;color:var(--mu);margin-top:6px">ফাঁকা ঘরগুলোতে দেওয়া নম্বর থেকে ক্রমানুসারে বসবে। পরে ম্যানুয়ালি বদলানো যাবে। ঘর ফাঁকা রাখলে সেই ফিল্ড বাদ থাকবে।</div>
+            <div style="font-size:.74rem;color:var(--mu);margin-top:6px">ফাঁকা ঘরগুলোতে দেওয়া নম্বর থেকে ক্রমানুসারে বসবে। পরে ম্যানুয়ালি বদলানো যাবে। ঘর ফাঁকা রাখলে সেই ফিল্ড বাদ থাকবে। একবার তৈরি করলে এই শ্রেণিতে পরে যুক্ত বা অনুমোদিত নতুন শিক্ষার্থীরা পরবর্তী নম্বর নিজে থেকেই পাবে।</div>
+            <div id="ad-auto-status" style="font-size:.78rem;font-weight:700;color:var(--ok);margin-top:4px"></div>
+          </div>
+          <div style="border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:12px">
+            <div style="font-weight:700;margin-bottom:8px"><i class="fas fa-sliders"></i> কাস্টম প্রবেশপত্র (রোল রেঞ্জ অনুযায়ী)</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+              <div><label class="fl">রোল (থেকে)</label><input class="fi" id="ad-rg-from" placeholder="যেমন: 1 বা ১" style="width:120px" oninput="adRangeCount()"></div>
+              <div><label class="fl">রোল (পর্যন্ত)</label><input class="fi" id="ad-rg-to" placeholder="যেমন: 50 বা ৫০" style="width:120px" oninput="adRangeCount()"></div>
+              <button class="btn btn-sm btn-wa" onclick="adRangePrint()"><i class="fas fa-print"></i> প্রিন্ট</button>
+              <button class="btn btn-sm" onclick="adRangePdf()"><i class="fas fa-file-pdf"></i> PDF ডাউনলোড</button>
+            </div>
+            <div id="ad-rg-info" style="font-size:.78rem;color:var(--mu);margin-top:6px">উপরে বাছাইকৃত শ্রেণির শিক্ষার্থীদের মধ্য থেকে রোল রেঞ্জের প্রবেশপত্র হবে। ঘর ফাঁকা রাখলে শুরু/শেষ থেকে ধরা হবে।</div>
           </div>
           <div class="tw">
             <table>
@@ -3873,7 +3885,30 @@ select.fi{padding-left:12px}
     }catch(e){ /* silent */ }
   })();
 
-  const handlers={
+    // শ্রেণি অনুযায়ী ধারাবাহিক রোল/রেজি. নম্বর — class_numbering/{class_id} এ পরবর্তী নম্বর জমা থাকে
+  async function takeNumbers(class_id,need){
+    if(!class_id) return {};
+    const ref=db.collection('class_numbering').doc(String(class_id));
+    const toBn=v=>String(v).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+    try{
+      return await db.runTransaction(async tx=>{
+        const sn=await tx.get(ref);
+        if(!sn.exists) return {};
+        const c=sn.data(),out={},upd={};
+        [['roll','roll'],['reg','reg_no']].forEach(([k,f])=>{
+          const q=c[k];
+          if(need&&need[k]&&q&&q.n!=null){
+            const dg=String(q.n).padStart(q.len||1,'0');
+            out[f]=(q.pre||'')+(q.bn?toBn(dg):dg);
+            upd[k]={...q,n:q.n+1};
+          }
+        });
+        if(Object.keys(upd).length) tx.update(ref,upd);
+        return out;
+      });
+    }catch(e){ return {}; }
+  }
+const handlers={
     async loginWithGlobal(id,pw){
       const loginId=String(id||'').trim();
       if(!loginId) return err('আইডি দিন');
@@ -4096,6 +4131,11 @@ select.fi{padding-left:12px}
         const s=await loadSettings();
         if(s.global_std_allow==='false') return err('শিক্ষার্থী যুক্ত করার অনুমতি বর্তমানে বন্ধ আছে — সুপার এডমিনের সাথে যোগাযোগ করুন');
       }
+      try{
+        const nums=await takeNumbers(d.class_id,{roll:!String(d.roll||'').trim(),reg:!String(d.reg_no||'').trim()});
+        if(nums.roll) d.roll=nums.roll;
+        if(nums.reg_no) d.reg_no=nums.reg_no;
+      }catch(e){}
       return STD.add(d);
     },
     async updateStudent(d){
@@ -4187,6 +4227,18 @@ select.fi{padding-left:12px}
         rows.sort((a,b)=>String(a.roll||'').localeCompare(String(b.roll||''),'bn'));
         return {success:true,data:rows};
       }catch(e){ return err(e.message); }
+    },
+    async saveClassNumbering(class_id,cfg){
+      try{ if(!class_id) return err('শ্রেণি বেছে নিন'); await db.collection('class_numbering').doc(String(class_id)).set(cfg||{},{merge:true}); return ok('সংরক্ষিত'); }
+      catch(e){ return err(e.message); }
+    },
+    async getClassNumbering(class_id){
+      try{ if(!class_id) return {success:true,data:null}; const sn=await db.collection('class_numbering').doc(String(class_id)).get(); return {success:true,data:sn.exists?sn.data():null}; }
+      catch(e){ return err(e.message); }
+    },
+    async clearClassNumbering(class_id){
+      try{ await db.collection('class_numbering').doc(String(class_id)).delete(); return ok('অটো নম্বর বন্ধ হয়েছে'); }
+      catch(e){ return err(e.message); }
     },
     async updateStudentRegRoll(d){
       const {id,reg_no,roll}=d;
@@ -4377,13 +4429,14 @@ select.fi{padding-left:12px}
         const snap=await db.collection('direct_applications').doc(String(id)).get();
         if(!snap.exists) return err('আবেদন পাওয়া যায়নি');
         const d=snap.data();
+        const nums=await takeNumbers(d.class_id,{roll:!String(d.roll||'').trim(),reg:true});
         await db.collection('students').add({
           inst_id:d.inst_id||'',inst_name:d.inst_name||'',
           session_id:d.session_id||'',session_name:d.session_name||'',
           class_id:d.class_id||'',class_name:d.class_name||'',
           name_bn:d.name_bn||'',name_en:d.name_en||'',
           father_name:d.father_name||'',mother_name:d.mother_name||'',
-          dob:d.dob||'',roll:d.roll||'',inst_mobile:'',guardian_mobile:d.guardian_mobile||'',
+          dob:d.dob||'',roll:d.roll||nums.roll||'',reg_no:nums.reg_no||'',inst_mobile:'',guardian_mobile:d.guardian_mobile||'',
           birth_reg_no:d.birth_reg_no||'',
           photo:d.photo||'',photo_file_id:d.photo_file_id||'',created_at:Date.now()
         });
@@ -9024,6 +9077,8 @@ function adOnClsChange(){
   google.script.run.withSuccessHandler(res=>{
     AD_STDS=(res&&res.data)||[];
     adStdRender();
+    adAutoStatus();
+    adRangeCount();
   }).withFailureHandler(()=>{}).getStudentsForAdmit(sid,cid,instFilter);
 }
 function adSubjRender(){
@@ -9083,6 +9138,7 @@ function adAutoGen(){
   const jobs=[['roll',rs],['reg_no',gs]].filter(j=>j[1]);
   for(const j of jobs){ if(!adSeq(j[1])){toast('নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে','warning');return;} }
   const changes=[]; // {idx,id,roll?,reg_no?}
+  const cfg={};
   jobs.forEach(([field,start])=>{
     const q=adSeq(start);
     let n=q.n;
@@ -9097,8 +9153,11 @@ function adAutoGen(){
       if(!c){c={idx:i,id:s.id};changes.push(c);}
       c[field]=val;
     });
+    cfg[field==='reg_no'?'reg':'roll']={pre:q.pre,n:n,len:q.len,bn:q.bn};
   });
-  if(!changes.length){toast('সব শিক্ষার্থীর নম্বর আগে থেকেই আছে','warning');return;}
+  const clsId=document.getElementById('ad-cls').value;
+  if(clsId&&Object.keys(cfg).length) google.script.run.withSuccessHandler(()=>adAutoStatus()).withFailureHandler(()=>{}).saveClassNumbering(clsId,cfg);
+  if(!changes.length){toast('নতুন শিক্ষার্থীদের জন্য শুরুর নম্বর সংরক্ষিত হয়েছে','warning');return;}
   let done=0,fail=0;
   toast(changes.length+' জনের নম্বর সংরক্ষণ হচ্ছে...','warning');
   changes.forEach(c=>{
@@ -9111,6 +9170,21 @@ function adAutoGen(){
     }).withFailureHandler(()=>{fail++;done++;if(done===changes.length){adStdRender();toast('সম্পন্ন, ব্যর্থ '+fail+' টি','warning');}}).updateStudentRegRoll(d);
   });
 }
+function adAutoStatus(){
+  const el=document.getElementById('ad-auto-status'); if(!el)return;
+  const cid=document.getElementById('ad-cls').value;
+  el.textContent='';
+  if(!cid||CR==='institution')return;
+  google.script.run.withSuccessHandler(r=>{
+    const c=r&&r.data; if(!c){el.textContent='';return;}
+    const f=q=>q?(q.pre||'')+(q.bn?adToBn(String(q.n).padStart(q.len||1,'0')):String(q.n).padStart(q.len||1,'0')):'—';
+    el.textContent='অটো চালু — পরবর্তী নতুন শিক্ষার্থীর রোল: '+f(c.roll)+' | রেজি.: '+f(c.reg);
+  }).withFailureHandler(()=>{}).getClassNumbering(cid);
+}
+function adAutoOff(){
+  const cid=document.getElementById('ad-cls').value; if(!cid)return;
+  google.script.run.withSuccessHandler(r=>{toast(r.message);adAutoStatus();}).withFailureHandler(()=>{}).clearClassNumbering(cid);
+}
 function adSaveStdField(id,field,val,idx){
   const cur=AD_STDS[idx];if(!cur)return;
   if((cur[field]||'')===val)return;
@@ -9121,21 +9195,68 @@ function adSaveStdField(id,field,val,idx){
 // ================================================================
 // QR কোড সম্পূর্ণ স্থানীয়ভাবে (offline) তৈরি — নেটওয়ার্ক/CORS নির্ভরতা নেই
 // ================================================================
+// ===== নিজস্ব QR এনকোডার (কোনো CDN/লাইব্রেরি লাগে না) — byte mode, ECC M =====
+var QRX=(function(){
+  var ECC=[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+  var BLK=[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+  function raw(v){var r=(16*v+128)*v+64;if(v>=2){var a=Math.floor(v/7)+2;r-=(25*a-10)*a-55;if(v>=7)r-=36;}return r;}
+  function dataCw(v){return Math.floor(raw(v)/8)-ECC[v]*BLK[v];}
+  function mul(x,y){var z=0;for(var i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x;}return z;}
+  function divisor(d){var r=[];for(var i=0;i<d;i++)r.push(0);r[d-1]=1;var root=1;for(i=0;i<d;i++){for(var j=0;j<d;j++){r[j]=mul(r[j],root);if(j+1<d)r[j]^=r[j+1];}root=mul(root,2);}return r;}
+  function remainder(data,div){var r=div.map(function(){return 0;});data.forEach(function(b){var f=b^r.shift();r.push(0);div.forEach(function(c,i){r[i]^=mul(c,f);});});return r;}
+  function utf8(s){var u=unescape(encodeURIComponent(s)),a=[];for(var i=0;i<u.length;i++)a.push(u.charCodeAt(i));return a;}
+  function encode(text){
+    var bytes=utf8(text),ver,i;
+    for(ver=1;ver<=40;ver++){var need=4+(ver<=9?8:16)+8*bytes.length;if(need<=dataCw(ver)*8)break;}
+    if(ver>40)throw new Error('QR data too long');
+    var bits=[];function put(v,n){for(var k=n-1;k>=0;k--)bits.push((v>>>k)&1);}
+    put(4,4);put(bytes.length,ver<=9?8:16);bytes.forEach(function(b){put(b,8);});
+    var cap=dataCw(ver)*8;put(0,Math.min(4,cap-bits.length));put(0,(8-bits.length%8)%8);
+    for(var pad=0xEC;bits.length<cap;pad^=0xEC^0x11)put(pad,8);
+    var data=[];for(i=0;i<bits.length;i+=8){var b=0;for(var k=0;k<8;k++)b=(b<<1)|bits[i+k];data.push(b);}
+    var nb=BLK[ver],el=ECC[ver],rc=Math.floor(raw(ver)/8),ns=nb-rc%nb,sl=Math.floor(rc/nb),blocks=[],div=divisor(el),p=0;
+    for(i=0;i<nb;i++){var dat=data.slice(p,p+sl-el+(i<ns?0:1));p+=dat.length;var ecc=remainder(dat,div);if(i<ns)dat.push(0);blocks.push(dat.concat(ecc));}
+    var all=[];for(i=0;i<blocks[0].length;i++)for(var j=0;j<nb;j++)if(i!=sl-el||j>=ns)all.push(blocks[j][i]);
+    var size=ver*4+17,m=[],fn=[];
+    for(i=0;i<size;i++){m.push(new Array(size).fill(false));fn.push(new Array(size).fill(false));}
+    function setFn(x,y,d){m[y][x]=d;fn[y][x]=true;}
+    for(i=0;i<size;i++){setFn(6,i,i%2==0);setFn(i,6,i%2==0);}
+    function finder(x,y){for(var dy=-4;dy<=4;dy++)for(var dx=-4;dx<=4;dx++){var d=Math.max(Math.abs(dx),Math.abs(dy)),xx=x+dx,yy=y+dy;if(xx>=0&&xx<size&&yy>=0&&yy<size)setFn(xx,yy,d!=2&&d!=4);}}
+    finder(3,3);finder(size-4,3);finder(3,size-4);
+    var pos=[];if(ver>1){var na=Math.floor(ver/7)+2,step=ver==32?26:Math.ceil((ver*4+4)/(na*2-2))*2;pos=[6];for(var ps=size-7;pos.length<na;ps-=step)pos.splice(1,0,ps);}
+    for(i=0;i<pos.length;i++)for(j=0;j<pos.length;j++){if((i==0&&j==0)||(i==0&&j==pos.length-1)||(i==pos.length-1&&j==0))continue;
+      for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++)setFn(pos[i]+dx,pos[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!=1);}
+    function fmt(mask){var d=mask,r=d;for(var q=0;q<10;q++)r=(r<<1)^((r>>>9)*0x537);var bs=((d<<10)|r)^0x5412;function g(n){return((bs>>>n)&1)!=0;}
+      for(var a=0;a<=5;a++)setFn(8,a,g(a));setFn(8,7,g(6));setFn(8,8,g(7));setFn(7,8,g(8));for(a=9;a<15;a++)setFn(14-a,8,g(a));
+      for(a=0;a<8;a++)setFn(size-1-a,8,g(a));for(a=8;a<15;a++)setFn(8,size-15+a,g(a));setFn(8,size-8,true);}
+    fmt(0);
+    if(ver>=7){var r2=ver;for(i=0;i<12;i++)r2=(r2<<1)^((r2>>>11)*0x1F25);var vb=(ver<<12)|r2;for(i=0;i<18;i++){var bt=((vb>>>i)&1)!=0,a2=size-11+i%3,b2=Math.floor(i/3);setFn(a2,b2,bt);setFn(b2,a2,bt);}}
+    var k2=0;for(var right=size-1;right>=1;right-=2){if(right==6)right=5;for(var vert=0;vert<size;vert++)for(j=0;j<2;j++){var x=right-j,up=((right+1)&2)==0,y=up?size-1-vert:vert;if(!fn[y][x]&&k2<all.length*8){m[y][x]=((all[k2>>>3]>>>(7-(k2&7)))&1)!=0;k2++;}}}
+    function applyMask(mk){for(var y=0;y<size;y++)for(var x=0;x<size;x++){var inv;switch(mk){case 0:inv=(x+y)%2==0;break;case 1:inv=y%2==0;break;case 2:inv=x%3==0;break;case 3:inv=(x+y)%3==0;break;
+      case 4:inv=(Math.floor(x/3)+Math.floor(y/2))%2==0;break;case 5:inv=x*y%2+x*y%3==0;break;case 6:inv=(x*y%2+x*y%3)%2==0;break;default:inv=((x+y)%2+x*y%3)%2==0;}
+      if(!fn[y][x]&&inv)m[y][x]=!m[y][x];}}
+    function penalty(){var s=0,y,x,run,c;
+      for(y=0;y<size;y++){run=1;for(x=1;x<size;x++){if(m[y][x]==m[y][x-1]){run++;if(run==5)s+=3;else if(run>5)s++;}else run=1;}}
+      for(x=0;x<size;x++){run=1;for(y=1;y<size;y++){if(m[y][x]==m[y-1][x]){run++;if(run==5)s+=3;else if(run>5)s++;}else run=1;}}
+      for(y=0;y<size-1;y++)for(x=0;x<size-1;x++){c=m[y][x];if(c==m[y][x+1]&&c==m[y+1][x]&&c==m[y+1][x+1])s+=3;}
+      var dark=0;for(y=0;y<size;y++)for(x=0;x<size;x++)if(m[y][x])dark++;var t=size*size;s+=(Math.ceil(Math.abs(dark*20-t*10)/t)-1)*10;return s;}
+    var best=0,bp=1e9;for(var mk=0;mk<8;mk++){applyMask(mk);fmt(mk);var pn=penalty();if(pn<bp){bp=pn;best=mk;}applyMask(mk);}
+    applyMask(best);fmt(best);
+    return m;
+  }
+  function toDataUrl(text,px){
+    var m=encode(text),n=m.length,q=4,cell=Math.max(2,Math.floor((px||140)/(n+q*2))),dim=(n+q*2)*cell;
+    var c=document.createElement('canvas');c.width=c.height=dim;var g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,dim,dim);g.fillStyle='#000';
+    for(var y=0;y<n;y++)for(var x=0;x<n;x++)if(m[y][x])g.fillRect((x+q)*cell,(y+q)*cell,cell,cell);
+    return c.toDataURL('image/png');
+  }
+  return {encode:encode,toDataUrl:toDataUrl};
+})();
+
 function genQrDataUrl(text,size){
   size=size||140;
-  var tmp=document.createElement('div');
-  tmp.style.cssText='position:fixed;left:-9999px;top:-9999px';
-  document.body.appendChild(tmp);
-  var dataUrl='';
-  try{
-    new QRCode(tmp,{text:text,width:size,height:size,correctLevel:QRCode.CorrectLevel.M});
-    var canvasEl=tmp.querySelector('canvas');
-    var imgEl=tmp.querySelector('img');
-    if(canvasEl && canvasEl.toDataURL) dataUrl=canvasEl.toDataURL('image/png');
-    else if(imgEl && imgEl.src) dataUrl=imgEl.src;
-  }catch(e){ console.error('QR generation error',e); }
-  document.body.removeChild(tmp);
-  return dataUrl;
+  try{ return QRX.toDataUrl(text,size*2); }catch(e){ console.error('QR generation error',e); return ''; }
 }
 function adCardHtml(stu){
   const s=AD_SET||{};
@@ -9154,6 +9275,7 @@ function adCardHtml(stu){
   const photo=stu.photo||'';
   // ওয়াটারমার্ক: টেক্সট "প্রবেশপত্র" — সম্পূর্ণ সাদা-কালো ডিজাইন
   return `<div class="ac">
+    <div class="ac-frame"></div>
     <div class="ac-wm-text">প্রবেশপত্র</div>
     <div class="ac-hd">
       <div class="ac-rt">
@@ -9219,45 +9341,47 @@ function adPrintWindow(html){
   const css=`
     @font-face{font-family:'SolaimanLipi';src:url('/fonts/solaimanlipi-regular.woff2') format('woff2');font-display:swap;font-weight:400;font-style:normal}
     @font-face{font-family:'SolaimanLipi';src:url('/fonts/solaimanlipi-bold.woff2') format('woff2');font-display:swap;font-weight:700;font-style:normal}
-    @page{size:A4 portrait;margin:6mm}
+    @page{size:210mm 297mm;margin:0}
     *{box-sizing:border-box;font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;margin:0;padding:0;background:#fff;color:#000}
-    .ac-page{display:flex;flex-direction:column;gap:6mm;page-break-after:always;width:100%}
-    .ac-page:last-child{page-break-after:auto}
-    .ac{position:relative;border:3.5px solid #000;border-radius:6px;padding:10px 14px 8px;background:#fff;width:100%;height:138mm;overflow:hidden}
-    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#000;opacity:.07;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
+    .ac-page{display:flex;flex-direction:column;gap:6mm;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;width:210mm;height:296mm;padding:7mm 6mm;box-sizing:border-box;overflow:hidden}
+    .ac-page:last-child{page-break-after:auto;break-after:auto}
+    .ac{position:relative;border:1.5px solid #1e3a5f;border-radius:10px;padding:14px 18px 10px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden}
+    .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
+    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
     .ac-hd,.ac-bd{position:relative;z-index:1}
-    .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1.5px solid #000;padding-bottom:6px}
+    .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1px solid #d6dbe4;padding-bottom:8px}
     .ac-tt{flex:1;text-align:center;padding-top:2px}
-    .ac-t1{font-size:22px;font-weight:800;color:#000;line-height:1.15}
-    .ac-t2{font-size:11px;color:#000;margin:2px 0 4px}
-    .ac-badge{display:inline-block;padding:2px 18px;background:#fff;color:#000;font-weight:800;border-radius:14px;font-size:12px;border:1.5px solid #000}
+    .ac-t1{font-size:22px;font-weight:800;color:#1e3a5f;line-height:1.15}
+    .ac-t2{font-size:11px;color:#6b7280;margin:2px 0 5px}
+    .ac-badge{display:inline-block;padding:2px 20px;background:#f7f3e8;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
     .ac-rt{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
-    .ac-qr{width:78px;height:78px;object-fit:contain;border:1.5px solid #000;padding:2px;background:#fff;border-radius:3px}
-    .ac-qrl{font-size:8px;color:#000;font-weight:700}
+    .ac-qr{width:78px;height:78px;object-fit:contain;border:1px solid #d6dbe4;padding:3px;background:#fff;border-radius:6px}
+    .ac-qrl{font-size:8px;color:#6b7280;font-weight:600}
     .ac-bd{padding:6px 2px 0;font-size:11px;position:relative}
     .ac-info{margin:4px 0 6px;display:flex;flex-direction:column;gap:4px}
     .ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
     .ac-grid-full{grid-template-columns:1fr}
-    .ac-cell{display:flex;align-items:baseline;border-bottom:1px dotted #000;padding:3px 4px 3px 2px;min-height:20px}
-    .ac-cell .lbl{flex:0 0 auto;color:#000;font-weight:600;font-size:10.5px;white-space:nowrap}
+    .ac-cell{display:flex;align-items:baseline;border-bottom:1px solid #e3e7ee;padding:3px 4px 3px 2px;min-height:20px}
+    .ac-cell .lbl{flex:0 0 auto;color:#6b7280;font-weight:600;font-size:10.5px;white-space:nowrap}
     .ac-cell .lbl::after{content:':';margin:0 6px 0 4px}
-    .ac-cell .val{flex:1;color:#000;font-weight:700;font-size:11.5px;line-height:1.3}
+    .ac-cell .val{flex:1;color:#111827;font-weight:700;font-size:11.5px;line-height:1.3}
     .ac-strong .lbl{font-weight:700;font-size:11px}
-    .ac-strong .val{font-weight:800;font-size:13.5px;letter-spacing:.4px}
+    .ac-strong .val{font-weight:800;font-size:14px;letter-spacing:.4px;color:#1e3a5f}
     .ac-photo-wrap{flex:0 0 92px;text-align:center}
-    .ac-ph{width:84px;height:96px;object-fit:cover;border:1.5px solid #000;background:#eee;border-radius:3px;padding:1px;display:block;margin:0 auto}
-    .ac-ph-cap{font-size:9px;color:#000;margin-top:2px;font-weight:600}
-    .ac-sb{width:100%;border-collapse:collapse;margin:4px 0 3px;font-size:10px}
-    .ac-sb th,.ac-sb td{border:1px solid #000;padding:2px 4px;text-align:center;color:#000;background:#fff}
-    .ac-sb thead tr:first-child th{font-size:11px;border-bottom:1.5px solid #000;font-weight:800}
-    .ac-ni{margin:3px 0;font-size:9.5px;border-left:2px solid #000;padding:2px 6px;background:#fff;color:#000}
+    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#f3f4f6;border-radius:5px;padding:2px;display:block;margin:0 auto}
+    .ac-ph-cap{font-size:9px;color:#6b7280;margin-top:2px;font-weight:600}
+    .ac-sb{width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 4px;font-size:10px;border:1px solid #d6dbe4;border-radius:6px;overflow:hidden}
+    .ac-sb th,.ac-sb td{border:.6px solid #e0e5ec;padding:2px 4px;text-align:center;color:#1f2937;background:#fff}
+    .ac-sb thead tr:first-child th{font-size:11px;font-weight:800;color:#1e3a5f}
+    .ac-sb thead th{background:#eef2f7;color:#1e3a5f}
+    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#faf8f3;color:#374151;border-radius:0 4px 4px 0}
     .ac-ni ul{margin:1px 0 0 14px;padding:0}
     .ac-sg{display:flex;justify-content:space-between;margin-top:6px;gap:14px}
     .ac-sg-bx{flex:1;text-align:center}
-    .ac-line{border-top:1px solid #000;margin:14px 6px 2px;height:1px}
+    .ac-line{border-top:1px solid #9ca3af;margin:14px 6px 2px;height:1px}
     .ac-sg-img{height:24px;margin-bottom:1px;filter:grayscale(1) contrast(1.3)}
-    .ac-sg-lbl{font-size:9.5px;color:#000;font-weight:700}
+    .ac-sg-lbl{font-size:9.5px;color:#4b5563;font-weight:700}
   `;
   const fullHtml=`<!doctype html><html><head><meta charset="utf-8"><title>প্রবেশপত্র</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -9294,6 +9418,35 @@ function adPrintOne(i){
   if(!AD_SET){toast('প্রথমে সেটিংস সংরক্ষণ করুন','warning');return;}
   adPrintWindow(adGroupTwoPerPage([adCardHtml(stu)]));
 }
+// ---- কাস্টম: রোল রেঞ্জ ----
+function adRangeList(){
+  const rn=v=>{const m=String(v==null?'':v).trim().match(/([0-9০-৯]+)\s*$/);return m?parseInt(adEn(m[1]),10):null;};
+  const f=rn(document.getElementById('ad-rg-from').value), t=rn(document.getElementById('ad-rg-to').value);
+  const rows=AD_STDS.map(s=>({s,n:rn(s.roll)})).filter(x=>{
+    if(f==null&&t==null) return true;
+    if(x.n==null) return false;
+    return (f==null||x.n>=f)&&(t==null||x.n<=t);
+  });
+  rows.sort((a,b)=>(a.n==null?1e12:a.n)-(b.n==null?1e12:b.n));
+  return rows.map(x=>x.s);
+}
+function adRangeCount(){
+  const el=document.getElementById('ad-rg-info'); if(!el)return;
+  el.textContent='নির্বাচিত প্রবেশপত্র: '+adRangeList().length+' টি (শ্রেণিতে মোট '+AD_STDS.length+' জন)';
+}
+function adRangePrint(){
+  const list=adRangeList();
+  if(!list.length){toast('এই রোল রেঞ্জে কোনো শিক্ষার্থী নেই','warning');return;}
+  if(!AD_SET){toast('প্রথমে সেটিংস সংরক্ষণ করুন','warning');return;}
+  adPrintWindow(adGroupTwoPerPage(list.map(s=>adCardHtml(s))));
+}
+async function adRangePdf(){
+  const list=adRangeList();
+  if(!list.length){toast('এই রোল রেঞ্জে কোনো শিক্ষার্থী নেই','warning');return;}
+  const f=document.getElementById('ad-rg-from').value.trim(), t=document.getElementById('ad-rg-to').value.trim();
+  const cards=await adBuildCardsForPdf(list);
+  adDownloadPdf(cards,'admit-cards-roll-'+(f||'start')+'-to-'+(t||'end')+'.pdf');
+}
 function adPrintAll(){
   if(!AD_STDS.length){toast('শিক্ষার্থী নেই','warning');return;}
   if(!AD_SET){toast('প্রথমে সেটিংস সংরক্ষণ করুন','warning');return;}
@@ -9322,42 +9475,44 @@ function adPdfStyle(){
     @font-face{font-family:'SolaimanLipi';src:url('/fonts/solaimanlipi-bold.woff2') format('woff2');font-display:swap;font-weight:700;font-style:normal}
     *{box-sizing:border-box;font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;margin:0;padding:0;background:#fff;color:#000}
-    .pdf-wrap{width:794px;margin:0 auto;background:#fff;padding:16px 0}
-    .ac-page{display:flex;flex-direction:column;gap:18px;width:100%}
-    .ac{position:relative;border:3.5px solid #000;border-radius:6px;padding:10px 14px 8px;background:#fff;width:100%;height:522px;overflow:hidden}
-    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#000;opacity:.07;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
+    .pdf-wrap{width:210mm;margin:0;background:#fff;padding:0}
+    .ac-page{display:flex;flex-direction:column;gap:6mm;width:210mm;height:297mm;padding:7mm 6mm;box-sizing:border-box;overflow:hidden;background:#fff}
+    .ac{position:relative;border:1.5px solid #1e3a5f;border-radius:10px;padding:14px 18px 10px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden}
+    .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
+    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
     .ac-hd,.ac-bd{position:relative;z-index:1}
-    .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1.5px solid #000;padding-bottom:6px}
+    .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1px solid #d6dbe4;padding-bottom:8px}
     .ac-tt{flex:1;text-align:center;padding-top:2px}
-    .ac-t1{font-size:22px;font-weight:800;color:#000;line-height:1.15}
-    .ac-t2{font-size:11px;color:#000;margin:2px 0 4px}
-    .ac-badge{display:inline-block;padding:2px 18px;background:#fff;color:#000;font-weight:800;border-radius:14px;font-size:12px;border:1.5px solid #000}
+    .ac-t1{font-size:22px;font-weight:800;color:#1e3a5f;line-height:1.15}
+    .ac-t2{font-size:11px;color:#6b7280;margin:2px 0 5px}
+    .ac-badge{display:inline-block;padding:2px 20px;background:#f7f3e8;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
     .ac-rt{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
-    .ac-qr{width:78px;height:78px;object-fit:contain;border:1.5px solid #000;padding:2px;background:#fff;border-radius:3px}
-    .ac-qrl{font-size:8px;color:#000;font-weight:700}
+    .ac-qr{width:78px;height:78px;object-fit:contain;border:1px solid #d6dbe4;padding:3px;background:#fff;border-radius:6px}
+    .ac-qrl{font-size:8px;color:#6b7280;font-weight:600}
     .ac-bd{padding:6px 2px 0;font-size:11px;position:relative}
     .ac-info{margin:4px 0 6px;display:flex;flex-direction:column;gap:4px}
     .ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
     .ac-grid-full{grid-template-columns:1fr}
-    .ac-cell{display:flex;align-items:baseline;border-bottom:1px dotted #000;padding:3px 4px 3px 2px;min-height:20px}
-    .ac-cell .lbl{flex:0 0 auto;color:#000;font-weight:600;font-size:10.5px;white-space:nowrap}
+    .ac-cell{display:flex;align-items:baseline;border-bottom:1px solid #e3e7ee;padding:3px 4px 3px 2px;min-height:20px}
+    .ac-cell .lbl{flex:0 0 auto;color:#6b7280;font-weight:600;font-size:10.5px;white-space:nowrap}
     .ac-cell .lbl::after{content:':';margin:0 6px 0 4px}
-    .ac-cell .val{flex:1;color:#000;font-weight:700;font-size:11.5px;line-height:1.3}
+    .ac-cell .val{flex:1;color:#111827;font-weight:700;font-size:11.5px;line-height:1.3}
     .ac-strong .lbl{font-weight:700;font-size:11px}
-    .ac-strong .val{font-weight:800;font-size:14px;letter-spacing:.4px}
+    .ac-strong .val{font-weight:800;font-size:14px;letter-spacing:.4px;color:#1e3a5f}
     .ac-photo-wrap{flex:0 0 92px;text-align:center}
-    .ac-ph{width:84px;height:96px;object-fit:cover;border:1.5px solid #000;background:#eee;border-radius:3px;padding:1px;display:block;margin:0 auto}
-    .ac-ph-cap{font-size:9px;color:#000;margin-top:2px;font-weight:600}
-    .ac-sb{width:100%;border-collapse:collapse;margin:4px 0 3px;font-size:10px}
-    .ac-sb th,.ac-sb td{border:1px solid #000;padding:2px 4px;text-align:center;color:#000;background:#fff}
-    .ac-sb thead tr:first-child th{font-size:11px;border-bottom:1.5px solid #000;font-weight:800}
-    .ac-ni{margin:3px 0;font-size:9.5px;border-left:2px solid #000;padding:2px 6px;background:#fff;color:#000}
+    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#f3f4f6;border-radius:5px;padding:2px;display:block;margin:0 auto}
+    .ac-ph-cap{font-size:9px;color:#6b7280;margin-top:2px;font-weight:600}
+    .ac-sb{width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 4px;font-size:10px;border:1px solid #d6dbe4;border-radius:6px;overflow:hidden}
+    .ac-sb th,.ac-sb td{border:.6px solid #e0e5ec;padding:2px 4px;text-align:center;color:#1f2937;background:#fff}
+    .ac-sb thead tr:first-child th{font-size:11px;font-weight:800;color:#1e3a5f}
+    .ac-sb thead th{background:#eef2f7;color:#1e3a5f}
+    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#faf8f3;color:#374151;border-radius:0 4px 4px 0}
     .ac-ni ul{margin:1px 0 0 14px;padding:0}
     .ac-sg{display:flex;justify-content:space-between;margin-top:6px;gap:14px}
     .ac-sg-bx{flex:1;text-align:center}
-    .ac-line{border-top:1px solid #000;margin:14px 6px 2px;height:1px}
+    .ac-line{border-top:1px solid #9ca3af;margin:14px 6px 2px;height:1px}
     .ac-sg-img{height:24px;margin-bottom:1px;filter:grayscale(1) contrast(1.3)}
-    .ac-sg-lbl{font-size:9.5px;color:#000;font-weight:700}
+    .ac-sg-lbl{font-size:9.5px;color:#4b5563;font-weight:700}
   `;
 }
 function adWaitDocReady(doc){
@@ -9381,8 +9536,8 @@ async function adDownloadPdf(cards, filename){
     host.style.position='fixed';
     host.style.right='-10000px';
     host.style.bottom='0';
-    host.style.width='820px';
-    host.style.height='1120px';
+    host.style.width='800px';
+    host.style.height='1130px';
     host.style.opacity='0';
     host.setAttribute('aria-hidden','true');
     document.body.appendChild(host);
@@ -9392,19 +9547,14 @@ async function adDownloadPdf(cards, filename){
     doc.close();
     await adWaitDocReady(doc);
     await new Promise(function(r){setTimeout(r,400);});
-    var pdfWrap=doc.querySelector('.pdf-wrap');
-    var canvas=await window.html2canvas(pdfWrap,{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:false});
-    var imgData=canvas.toDataURL('image/jpeg',0.98);
+    var pages=doc.querySelectorAll('.ac-page');
     var jsPDF=window.jspdf.jsPDF;
     var pdf=new jsPDF('p','mm','a4');
-    var pageWidth=210, pageHeight=297;
-    var imgHeight=canvas.height * pageWidth / canvas.width;
-    var position=0;
-    pdf.addImage(imgData,'JPEG',0,position,pageWidth,imgHeight);
-    while(imgHeight + position > pageHeight){
-      position -= pageHeight;
-      pdf.addPage();
-      pdf.addImage(imgData,'JPEG',0,position,pageWidth,imgHeight);
+    for(var pi=0;pi<pages.length;pi++){
+      var canvas=await window.html2canvas(pages[pi],{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:false});
+      if(pi>0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/jpeg',0.98),'JPEG',0,0,210,297,undefined,'FAST');
+      canvas.width=canvas.height=0;
     }
     daSavePdf(pdf, filename||'admit-card.pdf');
     document.body.removeChild(host);
