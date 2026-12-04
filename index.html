@@ -9219,13 +9219,25 @@ function adAutoGen(){
   for(const j of jobs){ if(!adSeq(j[1])){showPopup({type:'warning',title:'নম্বরটি সঠিক নয়',msg:'নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে। যেমন: ১, 101, R-001'});return;} }
   const changes=[]; // {idx,id,roll?,reg_no?}
   const cfg={};
+  // ক্রম: শ্রেণি অনুযায়ী (মূল শ্রেণি আগে), প্রতিটি শ্রেণিতে একই প্রতিষ্ঠানের সবাই পাশাপাশি (মাঝে অন্য প্রতিষ্ঠান নয়), প্রতিষ্ঠানের ভেতরে নামের ক্রমে
+  const clsOrder=[document.getElementById('ad-cls').value,...AD_GRP].map(String);
+  const instNm=x=>String(x.inst_name||((INST.find(i=>String(i.id)===String(x.inst_id))||{}).inst_name)||x.inst_id||'');
+  const order=AD_STDS.map((_,i)=>i).sort((a,b)=>{
+    const A=AD_STDS[a],B=AD_STDS[b];
+    const ca=clsOrder.indexOf(String(A.class_id)),cb=clsOrder.indexOf(String(B.class_id));
+    if(ca!==cb) return ca-cb;
+    const ia=instNm(A),ib=instNm(B);
+    if(ia!==ib) return ia.localeCompare(ib,'bn');
+    return String(A.name_bn||A.name_en||'').localeCompare(String(B.name_bn||B.name_en||''),'bn')||(a-b);
+  });
   jobs.forEach(([field,start])=>{
     const q=adSeq(start);
     let n=q.n;
     const used=new Set();
     if(!over) AD_STDS.forEach(s=>{ if(s[field]) used.add(adEn(s[field])); });
     const fmt=v=>{const d=String(v).padStart(q.len,'0');return q.pre+(q.bn?adToBn(d):d);};
-    AD_STDS.forEach((s,i)=>{
+    order.forEach(i=>{
+      const s=AD_STDS[i];
       if(!over && s[field]) return;
       while(used.has(adEn(fmt(n)))) n++;
       const val=fmt(n); n++;
@@ -9665,12 +9677,24 @@ async function adDownloadPdf(cards, filename){
     await new Promise(function(r){setTimeout(r,400);});
     var pages=doc.querySelectorAll('.ac-page');
     var jsPDF=window.jspdf.jsPDF;
-    var pdf=new jsPDF('p','mm','a4');
+    var pdf=new jsPDF('p','mm','a4',true);
+    // প্রতিটি প্রবেশপত্র আলাদাভাবে উচ্চ রেজোলিউশনে (~৩৮০ dpi) ক্যাপচার — ঝাপসা হওয়া ঠেকাতে
+    async function snap(el){
+      var scales=[4,3,2];
+      for(var k=0;k<scales.length;k++){
+        try{
+          return await window.html2canvas(el,{scale:scales[k],useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:false});
+        }catch(err){ if(k===scales.length-1) throw err; }
+      }
+    }
     for(var pi=0;pi<pages.length;pi++){
-      var canvas=await window.html2canvas(pages[pi],{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,allowTaint:false});
       if(pi>0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL('image/jpeg',0.98),'JPEG',0,0,210,297,undefined,'FAST');
-      canvas.width=canvas.height=0;
+      var cardEls=pages[pi].querySelectorAll('.ac');
+      for(var ci=0;ci<cardEls.length;ci++){
+        var cv=await snap(cardEls[ci]);
+        pdf.addImage(cv.toDataURL('image/jpeg',0.98),'JPEG',6,7+ci*144,198,138,undefined,'NONE');
+        cv.width=cv.height=0;
+      }
     }
     daSavePdf(pdf, filename||'admit-card.pdf');
     document.body.removeChild(host);
