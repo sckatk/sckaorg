@@ -48,6 +48,18 @@
   function daIsAndroid(){
     try{ return typeof AndroidBridge !== 'undefined' && AndroidBridge !== null; }catch(e){ return false; }
   }
+  // যেকোনো ফাইল (base64) সেভ — Android অ্যাপে নেটিভ ব্রিজ, ব্রাউজারে স্বাভাবিক ডাউনলোড
+  function daSaveFileB64(base64, filename, mime){
+    if(daIsAndroid() && typeof AndroidBridge.saveFileBase64==='function'){
+      try{ AndroidBridge.saveFileBase64(base64, filename, mime); return; }catch(e){}
+    }
+    const bin=atob(base64), u8=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([u8],{type:mime}));
+    const a=document.createElement('a'); a.href=url; a.download=filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }
   // jsPDF এর pdf অবজেক্ট ও ফাইলের নাম দিয়ে কল করুন — Android অ্যাপে থাকলে
   // নেটিভ ব্রিজ দিয়ে Downloads ফোল্ডারে সেভ হবে, নাহলে স্বাভাবিক ব্রাউজার ডাউনলোড হবে।
   function daSavePdf(pdf, filename){
@@ -3432,6 +3444,7 @@ select.fi{padding-left:12px}
         <div class="ptb"><div><div class="pt"><i class="fas fa-users"></i> শিক্ষার্থী তালিকা</div>
           <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> শিক্ষার্থী তালিকা</div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sec" id="sl-xl-btn" style="display:none" onclick="slExcelDownload()"><i class="fas fa-file-excel"></i> শিক্ষার্থী শিট (Excel)</button>
             <button class="btn btn-sec" onclick="goPage('std-list-pdf')"><i class="fas fa-file-pdf"></i> তালিকা ডাউনলোড</button>
             <button class="btn btn-pr" id="sl-add-btn" onclick="goPage('std-add')"><i class="fas fa-user-plus"></i> শিক্ষার্থী যুক্ত করুন</button>
           </div></div>
@@ -5080,6 +5093,8 @@ function goPage(p,fromPop){
       slPopulateFilters();slLoad();
       const slBtn=document.getElementById('sl-add-btn');
       if(slBtn){const canAdd=CR==='admin'||(CR==='institution'&&GLOBAL_STD_ALLOW);slBtn.style.display=canAdd?'':'none';}
+      const xlBtn=document.getElementById('sl-xl-btn');
+      if(xlBtn) xlBtn.style.display=(CR==='admin')?'':'none';
     }
   }
   if(p==='std-list-pdf')slpInit();
@@ -6250,6 +6265,32 @@ function slRender(){
 // ================================================================
 // STUDENT LIST PDF DOWNLOAD (slp = student list pdf)
 // ================================================================
+
+// শিক্ষার্থী শিট (Excel): রোল | নাম | শ্রেণি | ছবির লিংক — বর্তমান তালিকার (ফিল্টার অনুযায়ী) শিক্ষার্থী
+function slExcelDownload(){
+  if(CR!=='admin'){toast('শুধু সুপার এডমিন ডাউনলোড করতে পারবেন','warning');return;}
+  const list=(window._slFiltered&&window._slFiltered.length)?window._slFiltered:[];
+  if(!list.length){showPopup({type:'warning',title:'তালিকা খালি',msg:'আগে সেশন/শ্রেণি ফিল্টার দিয়ে শিক্ষার্থী তালিকা আনুন, তারপর Excel ডাউনলোড করুন।'});return;}
+  if(typeof XLSX==='undefined'){toast('Excel লাইব্রেরি লোড হয়নি, ইন্টারনেট দেখে আবার চেষ্টা করুন','error');return;}
+  const link=s=>{
+    if(s.photo_file_id) return 'https://drive.google.com/file/d/'+s.photo_file_id+'/view';
+    const u=String(s.photo||''); if(!u) return '';
+    const m=u.match(/[?&]id=([\w-]+)/)||u.match(/\/d\/([\w-]+)/);
+    return m?('https://drive.google.com/file/d/'+m[1]+'/view'):u;
+  };
+  const rows=[['রোল','নাম','শ্রেণি','ছবির লিংক']];
+  list.forEach(s=>{
+    const r=String(s.roll==null?'':s.roll).trim();
+    rows.push([/^\d+$/.test(r)?Number(r):r, s.name_bn||s.name_en||'', s.class_name||'', link(s)]);
+  });
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:10},{wch:30},{wch:16},{wch:55}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Students');
+  const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});
+  daSaveFileB64(b64,'seat-students.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  toast(list.length+' জন শিক্ষার্থীর শিট ডাউনলোড হয়েছে','success');
+}
 function slpInit(){
   const fInst=document.getElementById('slp-inst');
   if(CR==='admin'){
@@ -9476,13 +9517,13 @@ function adPrintWindow(html){
     .ac-page:last-child{page-break-after:auto;break-after:auto}
     .ac{position:relative;border:1.5px solid #1e3a5f;border-radius:10px;padding:14px 18px 10px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden}
     .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
-    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
+    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px;display:none}
     .ac-hd,.ac-bd{position:relative;z-index:1}
     .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1px solid #d6dbe4;padding-bottom:8px}
     .ac-tt{flex:1;text-align:center;padding-top:2px}
     .ac-t1{font-size:22px;font-weight:800;color:#1e3a5f;line-height:1.15}
-    .ac-t2{font-size:11px;color:#6b7280;margin:2px 0 5px}
-    .ac-badge{display:inline-block;padding:2px 20px;background:#f7f3e8;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
+    .ac-t2{font-size:11px;color:#374151;margin:2px 0 5px}
+    .ac-badge{display:inline-block;padding:2px 20px;background:#fff;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
     .ac-rt{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
     .ac-qr{width:78px;height:78px;object-fit:contain;border:1px solid #d6dbe4;padding:3px;background:#fff;border-radius:6px}
     .ac-qrl{font-size:8px;color:#6b7280;font-weight:600}
@@ -9491,19 +9532,19 @@ function adPrintWindow(html){
     .ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
     .ac-grid-full{grid-template-columns:1fr}
     .ac-cell{display:flex;align-items:baseline;border-bottom:1px solid #e3e7ee;padding:3px 4px 3px 2px;min-height:20px}
-    .ac-cell .lbl{flex:0 0 auto;color:#6b7280;font-weight:600;font-size:10.5px;white-space:nowrap}
+    .ac-cell .lbl{flex:0 0 auto;color:#374151;font-weight:600;font-size:10.5px;white-space:nowrap}
     .ac-cell .lbl::after{content:':';margin:0 6px 0 4px}
     .ac-cell .val{flex:1;color:#111827;font-weight:700;font-size:11.5px;line-height:1.3}
     .ac-strong .lbl{font-weight:700;font-size:11px}
     .ac-strong .val{font-weight:800;font-size:14px;letter-spacing:.4px;color:#1e3a5f}
     .ac-photo-wrap{flex:0 0 92px;text-align:center}
-    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#f3f4f6;border-radius:5px;padding:2px;display:block;margin:0 auto}
+    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#fff;border-radius:5px;padding:2px;display:block;margin:0 auto}
     .ac-ph-cap{font-size:9px;color:#6b7280;margin-top:2px;font-weight:600}
     .ac-sb{width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 4px;font-size:10px;border:1px solid #d6dbe4;border-radius:6px;overflow:hidden}
     .ac-sb th,.ac-sb td{border:.6px solid #e0e5ec;padding:2px 4px;text-align:center;color:#1f2937;background:#fff}
     .ac-sb thead tr:first-child th{font-size:11px;font-weight:800;color:#1e3a5f}
-    .ac-sb thead th{background:#eef2f7;color:#1e3a5f}
-    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#faf8f3;color:#374151;border-radius:0 4px 4px 0}
+    .ac-sb thead th{background:#fff;color:#1e3a5f}
+    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#fff;color:#1f2937;border-radius:0 4px 4px 0}
     .ac-ni ul{margin:1px 0 0 14px;padding:0}
     .ac-sg{display:flex;justify-content:space-between;margin-top:6px;gap:14px}
     .ac-sg-bx{flex:1;text-align:center}
@@ -9607,13 +9648,13 @@ function adPdfStyle(){
     .ac-page{display:flex;flex-direction:column;gap:6mm;width:210mm;height:297mm;padding:7mm 6mm;box-sizing:border-box;overflow:hidden;background:#fff}
     .ac{position:relative;border:1.5px solid #1e3a5f;border-radius:10px;padding:14px 18px 10px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden}
     .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
-    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px}
+    .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px;display:none}
     .ac-hd,.ac-bd{position:relative;z-index:1}
     .ac-hd{display:flex;align-items:flex-start;gap:10px;position:relative;border-bottom:1px solid #d6dbe4;padding-bottom:8px}
     .ac-tt{flex:1;text-align:center;padding-top:2px}
     .ac-t1{font-size:22px;font-weight:800;color:#1e3a5f;line-height:1.15}
-    .ac-t2{font-size:11px;color:#6b7280;margin:2px 0 5px}
-    .ac-badge{display:inline-block;padding:2px 20px;background:#f7f3e8;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
+    .ac-t2{font-size:11px;color:#374151;margin:2px 0 5px}
+    .ac-badge{display:inline-block;padding:2px 20px;background:#fff;color:#7a5c1e;font-weight:800;border-radius:14px;font-size:12px;border:1px solid #c9b27c;letter-spacing:.5px}
     .ac-rt{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
     .ac-qr{width:78px;height:78px;object-fit:contain;border:1px solid #d6dbe4;padding:3px;background:#fff;border-radius:6px}
     .ac-qrl{font-size:8px;color:#6b7280;font-weight:600}
@@ -9622,19 +9663,19 @@ function adPdfStyle(){
     .ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
     .ac-grid-full{grid-template-columns:1fr}
     .ac-cell{display:flex;align-items:baseline;border-bottom:1px solid #e3e7ee;padding:3px 4px 3px 2px;min-height:20px}
-    .ac-cell .lbl{flex:0 0 auto;color:#6b7280;font-weight:600;font-size:10.5px;white-space:nowrap}
+    .ac-cell .lbl{flex:0 0 auto;color:#374151;font-weight:600;font-size:10.5px;white-space:nowrap}
     .ac-cell .lbl::after{content:':';margin:0 6px 0 4px}
     .ac-cell .val{flex:1;color:#111827;font-weight:700;font-size:11.5px;line-height:1.3}
     .ac-strong .lbl{font-weight:700;font-size:11px}
     .ac-strong .val{font-weight:800;font-size:14px;letter-spacing:.4px;color:#1e3a5f}
     .ac-photo-wrap{flex:0 0 92px;text-align:center}
-    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#f3f4f6;border-radius:5px;padding:2px;display:block;margin:0 auto}
+    .ac-ph{width:84px;height:96px;object-fit:cover;border:1px solid #c9b27c;background:#fff;border-radius:5px;padding:2px;display:block;margin:0 auto}
     .ac-ph-cap{font-size:9px;color:#6b7280;margin-top:2px;font-weight:600}
     .ac-sb{width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 4px;font-size:10px;border:1px solid #d6dbe4;border-radius:6px;overflow:hidden}
     .ac-sb th,.ac-sb td{border:.6px solid #e0e5ec;padding:2px 4px;text-align:center;color:#1f2937;background:#fff}
     .ac-sb thead tr:first-child th{font-size:11px;font-weight:800;color:#1e3a5f}
-    .ac-sb thead th{background:#eef2f7;color:#1e3a5f}
-    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#faf8f3;color:#374151;border-radius:0 4px 4px 0}
+    .ac-sb thead th{background:#fff;color:#1e3a5f}
+    .ac-ni{margin:4px 0;font-size:9.5px;border-left:2px solid #c9b27c;padding:3px 8px;background:#fff;color:#1f2937;border-radius:0 4px 4px 0}
     .ac-ni ul{margin:1px 0 0 14px;padding:0}
     .ac-sg{display:flex;justify-content:space-between;margin-top:6px;gap:14px}
     .ac-sg-bx{flex:1;text-align:center}
