@@ -2892,6 +2892,7 @@ select.fi{padding-left:12px}
         <div class="ptb">
           <div><div class="pt"><i class="fas fa-id-card"></i> প্রবেশপত্র ম্যানেজমেন্ট</div>
             <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> প্রবেশপত্র</div></div>
+          <button class="btn btn-sec" onclick="goPage('admit-inst')"><i class="fas fa-building-columns"></i> প্রতিষ্ঠান অনুযায়ী ডাউনলোড</button>
         </div>
 
         <!-- Step 1: Session + Exam selection -->
@@ -3475,6 +3476,28 @@ select.fi{padding-left:12px}
       </div>
 
       <!-- ── STUDENT LIST PDF DOWNLOAD PAGE ── -->
+      <div class="pv" id="pg-admit-inst">
+        <div class="ptb"><div><div class="pt"><i class="fas fa-building-columns"></i> প্রতিষ্ঠান অনুযায়ী প্রবেশপত্র</div>
+          <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> প্রবেশপত্র <i class="fas fa-chevron-right"></i> প্রতিষ্ঠান অনুযায়ী</div></div>
+          <button class="btn btn-sec" onclick="goPage('admit')"><i class="fas fa-arrow-left"></i> প্রবেশপত্রে ফিরুন</button></div>
+        <div class="card">
+          <div class="ch"><div class="ct"><i class="fas fa-filter"></i> সেশন ও পরীক্ষা বেছে নিন</div></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <div class="fg" style="flex:1;min-width:200px;margin-bottom:0"><label class="fl">সেশন *</label>
+              <select class="fi" id="ai-ses" onchange="aiSesChange()"><option value="">-- সেশন --</option></select></div>
+            <div class="fg" style="flex:1;min-width:200px;margin-bottom:0"><label class="fl">পরীক্ষা *</label>
+              <select class="fi" id="ai-exm" onchange="aiExmChange()"><option value="">-- পরীক্ষা --</option></select></div>
+          </div>
+        </div>
+        <div class="card" id="ai-list-card" style="display:none">
+          <div class="ch"><div class="ct"><i class="fas fa-building-columns"></i> প্রতিষ্ঠান বাছাই <span id="ai-cnt" style="font-weight:400;font-size:.8rem;color:var(--mu)"></span></div></div>
+          <div class="iw" style="margin-bottom:10px"><i class="fas fa-search ico"></i>
+            <input class="fi" id="ai-q" placeholder="প্রতিষ্ঠানের নাম লিখে সার্চ করুন..." oninput="aiRender()"></div>
+          <div id="ai-list" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div style="font-size:.75rem;color:var(--mu);margin-top:10px;text-align:center">প্রতিষ্ঠানের সব শ্রেণির শিক্ষার্থীর প্রবেশপত্র একসাথে (শ্রেণি অনুযায়ী, রোল ক্রমে) A4 পেইজে ২টি করে তৈরি হবে।</div>
+        </div>
+      </div>
+
       <div class="pv" id="pg-std-list-pdf">
         <div class="ptb"><div><div class="pt"><i class="fas fa-file-pdf"></i> শিক্ষার্থী তালিকা ডাউনলোড</div>
           <div class="pbc"><i class="fas fa-home"></i> হোম <i class="fas fa-chevron-right"></i> শিক্ষার্থী তালিকা <i class="fas fa-chevron-right"></i> ডাউনলোড</div></div>
@@ -5036,16 +5059,16 @@ function goPage(p,fromPop){
   if(CR==='staff'){
     const allowed = ['db'];
     if(CP.attendance) allowed.push('attend');
-    if(CP.admit) allowed.push('admit');
+    if(CP.admit){ allowed.push('admit'); allowed.push('admit-inst'); }
     if(CP.finance){ allowed.push('finance'); allowed.push('voucher'); }
     if(!allowed.includes(p)){ toast('এই পেজে আপনার অনুমতি নেই','error'); p='db'; }
   }
-  ['db','ses','cls','inst','inst-view','notice','pay-admin','pay-inst','pay-nums','members','events','exams','admit','attend','finance','stmt','apps','dapp','fee','std-add','std-list','std-list-pdf','voucher','inst-set','set','staff'].forEach(k=>{
+  ['db','ses','cls','inst','inst-view','notice','pay-admin','pay-inst','pay-nums','members','events','exams','admit','admit-inst','attend','finance','stmt','apps','dapp','fee','std-add','std-list','std-list-pdf','voucher','inst-set','set','staff'].forEach(k=>{
     const pg=document.getElementById('pg-'+k);if(pg)pg.classList.remove('active');
     const n=document.getElementById('nav-'+k);if(n)n.classList.remove('active');
   });
   const pg=document.getElementById('pg-'+p);if(pg)pg.classList.add('active');
-  const n=document.getElementById('nav-'+p);if(n)n.classList.add('active');
+  const n=document.getElementById('nav-'+(p==='admit-inst'?'admit':p));if(n)n.classList.add('active');
   sbClose();
   resetViewScroll();
   if(p==='db'){loadAllDashboardData();}
@@ -5059,6 +5082,7 @@ function goPage(p,fromPop){
   if(p==='events')eventsInit();
   if(p==='exams')examsInit();
   if(p==='admit')admitInit();
+  if(p==='admit-inst')aiInit();
   if(p==='attend')attendInit();
   if(p==='finance')finInit();
   if(p==='stmt')stmtLoad();
@@ -6290,6 +6314,83 @@ function slExcelDownload(){
   const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});
   daSaveFileB64(b64,'seat-students.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   toast(list.length+' জন শিক্ষার্থীর শিট ডাউনলোড হয়েছে','success');
+}
+
+// ===== প্রতিষ্ঠান অনুযায়ী প্রবেশপত্র =====
+let AI_SET=null;
+function aiInit(){
+  if(CR==='institution' && !ADMIT_INST_ALLOW){toast('সুপার এডমিন এখনো প্রবেশপত্র ডাউনলোডের অনুমতি দেননি','warning');goPage('db');return;}
+  document.getElementById('ai-ses').innerHTML='<option value="">-- সেশন --</option>'+(SESS||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.session_name||x.name)}</option>`).join('');
+  document.getElementById('ai-exm').innerHTML='<option value="">-- পরীক্ষা --</option>';
+  document.getElementById('ai-list-card').style.display='none';
+  AI_SET=null;
+}
+function aiSesChange(){
+  const sid=document.getElementById('ai-ses').value;
+  const ex=document.getElementById('ai-exm');
+  ex.innerHTML='<option value="">-- পরীক্ষা --</option>';
+  document.getElementById('ai-list-card').style.display='none';
+  if(!sid)return;
+  google.script.run.withSuccessHandler(res=>{
+    const l=(res&&res.data)||[];
+    ex.innerHTML='<option value="">-- পরীক্ষা --</option>'+l.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+  }).withFailureHandler(()=>{}).getExams(sid);
+  const have=(CLS||[]).some(c=>String(c.session_id)===String(sid));
+  if(!have) google.script.run.withSuccessHandler(r=>{if(r&&r.success)CLS=[...CLS.filter(c=>String(c.session_id)!==String(sid)),...r.data];}).withFailureHandler(()=>{}).getClasses(sid);
+}
+function aiExmChange(){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  const card=document.getElementById('ai-list-card');
+  if(!sid||!eid){card.style.display='none';return;}
+  card.style.display='';
+  document.getElementById('ai-q').value='';
+  google.script.run.withSuccessHandler(r=>{AI_SET=(r&&r.data)||null;}).withFailureHandler(()=>{}).getAdmitSettings(sid,eid);
+  aiRender();
+}
+function aiRender(){
+  const q=(document.getElementById('ai-q').value||'').trim().toLowerCase();
+  let list=CR==='institution'?INST.filter(x=>String(x.id)===String(CUR_INST_ROW_ID)):INST.slice();
+  list.sort((a,b)=>String(a.inst_name||'').localeCompare(String(b.inst_name||''),'bn'));
+  if(q) list=list.filter(x=>String(x.inst_name||'').toLowerCase().includes(q)||String(x.inst_code||'').toLowerCase().includes(q));
+  document.getElementById('ai-cnt').textContent='('+list.length+' টি)';
+  document.getElementById('ai-list').innerHTML=list.length?list.map(x=>`
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--bd,#e5e7eb);border-radius:10px;padding:8px 12px">
+      <div style="flex:1;min-width:160px;font-weight:600">${esc(x.inst_name||'')}</div>
+      <button class="btn btn-pr btn-sm" onclick="aiDownload('${esc(x.id)}',false,this)"><i class="fas fa-file-pdf"></i> ডাউনলোড</button>
+      <button class="btn btn-sec btn-sm" onclick="aiDownload('${esc(x.id)}',true,this)"><i class="fas fa-print"></i> প্রিন্ট</button>
+    </div>`).join(''):'<div class="te" style="text-align:center;padding:16px;color:var(--mu)">কোনো প্রতিষ্ঠান পাওয়া যায়নি</div>';
+}
+async function aiDownload(instId,printOnly,btn){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  if(!sid||!eid){toast('সেশন ও পরীক্ষা বেছে নিন','warning');return;}
+  const inst=INST.find(x=>String(x.id)===String(instId))||{};
+  if(btn)btn.disabled=true;
+  const call=(fn,...a)=>new Promise(res=>google.script.run.withSuccessHandler(r=>res(r)).withFailureHandler(()=>res(null))[fn](...a));
+  const bak={set:AD_SET,map:AD_SUBJ_MAP,sub:AD_SUBJ};
+  try{
+    toast('প্রবেশপত্র প্রস্তুত হচ্ছে...','warning');
+    if(!AI_SET){const r=await call('getAdmitSettings',sid,eid);AI_SET=(r&&r.data)||null;}
+    if(!AI_SET){toast('প্রথমে প্রবেশপত্র পেইজে সেটিংস সংরক্ষণ করুন','warning');return;}
+    const classes=(CLS||[]).filter(c=>String(c.session_id)===String(sid));
+    const lists=await Promise.all(classes.map(c=>call('getStudentsForAdmit',sid,c.id,instId)));
+    const subs=await Promise.all(classes.map(c=>call('getAdmitSubjects',sid,eid,c.id)));
+    const map={},stds=[];
+    classes.forEach((c,i)=>{
+      map[c.id]=(subs[i]&&subs[i].data)||[];
+      const arr=((lists[i]&&lists[i].data)||[]).slice();
+      arr.sort((a,b)=>{const x=parseInt(adEn(a.roll),10),y=parseInt(adEn(b.roll),10);
+        if(!isNaN(x)&&!isNaN(y)&&x!==y)return x-y; return String(a.roll||'').localeCompare(String(b.roll||''),'bn');});
+      arr.forEach(s=>stds.push({...s,class_id:c.id}));
+    });
+    if(!stds.length){toast('এই প্রতিষ্ঠানে কোনো শিক্ষার্থী নেই','warning');return;}
+    AD_SET=AI_SET;AD_SUBJ_MAP=map;AD_SUBJ=[];window._adInstMode=true;
+    const cards=await adBuildCardsForPdf(stds);
+    const name='admit-'+String(inst.inst_name||'institution').replace(/[\\/:*?"<>|\s]+/g,'_');
+    if(printOnly){ if(!adPrintWindow(adGroupTwoPerPage(cards),name)) toast('প্রিন্ট উইন্ডো খোলা যায়নি','error'); }
+    else await adVectorPdf(cards,name+'.pdf');
+    toast(stds.length+' জনের প্রবেশপত্র প্রস্তুত','success');
+  }catch(e){toast('ত্রুটি: '+(e.message||e),'error');}
+  finally{window._adInstMode=false;AD_SET=bak.set;AD_SUBJ_MAP=bak.map;AD_SUBJ=bak.sub;if(btn)btn.disabled=false;}
 }
 function slpInit(){
   const fInst=document.getElementById('slp-inst');
@@ -9438,7 +9539,7 @@ function genQrDataUrl(text,size){
 function adCardHtml(stu){
   const s=AD_SET||{};
   const _pc=(document.getElementById('ad-cls')||{}).value;
-  const _src=(stu.class_id!==_pc&&AD_SUBJ_MAP[stu.class_id])?AD_SUBJ_MAP[stu.class_id]:AD_SUBJ;
+  const _src=((window._adInstMode||stu.class_id!==_pc)&&AD_SUBJ_MAP[stu.class_id])?AD_SUBJ_MAP[stu.class_id]:AD_SUBJ;
   const subs=_src.filter(x=>x.code||x.name);
   const insts=(s.instructions||'').split('\n').filter(l=>l.trim()).map(l=>'<li>'+esc(l.replace(/^\*\s*/,''))+'</li>').join('');
   let subjHtml='';
