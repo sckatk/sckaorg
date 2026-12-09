@@ -3041,6 +3041,8 @@ select.fi{padding-left:12px}
           <div style="margin-top:6px;font-size:12px;color:var(--mu)"><i class="fas fa-circle-info"></i> শ্রেণি স্বয়ংক্রিয়ভাবে শিক্ষার্থীর তথ্য থেকে নেওয়া হবে।</div>
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
             <button class="btn btn-pr" onclick="atStartScan()"><i class="fas fa-camera"></i> স্ক্যান শুরু</button>
+            <label class="btn btn-sec" style="cursor:pointer;margin:0"><i class="fas fa-image"></i> ছবি তুলে স্ক্যান
+              <input type="file" accept="image/*" capture="environment" style="display:none" onchange="atScanPhoto(this)"></label>
             <button class="btn" onclick="atStopScan()" style="background:#eef2f7;color:var(--pr)"><i class="fas fa-stop"></i> বন্ধ</button>
             <button class="btn btn-sm" onclick="atRefreshList()" style="background:#eef2f7;color:var(--pr)"><i class="fas fa-rotate"></i> তালিকা রিফ্রেশ</button>
           </div>
@@ -3050,6 +3052,7 @@ select.fi{padding-left:12px}
           <div class="ch"><div class="ct"><i class="fas fa-camera"></i> QR স্ক্যানার</div>
             <div id="at-scan-status" style="font-size:13px;color:#555">প্রস্তুত...</div></div>
           <div id="at-reader" style="width:100%;max-width:420px;margin:0 auto"></div>
+          <div id="at-reader-file" style="display:none"></div>
           <div class="fg" style="margin-top:12px"><label class="fl">অথবা ম্যানুয়ালি রেজি/রোল দিন</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <input class="fi" id="at-manual" placeholder="রেজি নং বা রোল" style="flex:1;min-width:160px">
@@ -4455,6 +4458,24 @@ const handlers={
     },
     async lookupStudentByReg(payload){
       try{
+        if(payload.id){
+          const d0=await db.collection('students').doc(String(payload.id)).get();
+          if(d0.exists){
+            if(payload.session_id && d0.data().session_id!==payload.session_id) return err('এই শিক্ষার্থী নির্বাচিত সেশনের নয়');
+            return {success:true,data:{id:d0.id,...d0.data()}};
+          }
+          if(!payload.reg_no && !payload.roll) return err('শিক্ষার্থী পাওয়া যায়নি');
+        }
+        const toBn=v=>String(v).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]), toEn=v=>String(v).replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+        const vars=v=>[...new Set([String(v),toEn(v),toBn(toEn(v))])];
+        if(payload.reg_no||payload.roll){
+          const fld=payload.reg_no?'reg_no':'roll', val=payload.reg_no||payload.roll;
+          let q2=db.collection('students').where('session_id','==',payload.session_id).where(fld,'in',vars(val));
+          if(payload.class_id) q2=q2.where('class_id','==',payload.class_id);
+          const sn=await q2.limit(1).get();
+          if(sn.empty) return err('শিক্ষার্থী পাওয়া যায়নি');
+          const dd=sn.docs[0]; return {success:true,data:{id:dd.id,...dd.data()}};
+        }
         let q=db.collection('students').where('session_id','==',payload.session_id);
         if(payload.class_id) q=q.where('class_id','==',payload.class_id);
         if(payload.reg_no) q=q.where('reg_no','==',payload.reg_no);
@@ -9662,7 +9683,9 @@ function adCardHtml(stu){
   const clsName=(CLS.find(c=>c.id===stu.class_id)||{}).class_name||'';
   const instName=(INST.find(x=>x.id===stu.inst_id)||{}).inst_name||'';
   // QR এ শিক্ষার্থীর ID, রেজিঃ, রোল — পরীক্ষায় উপস্থিতি স্ক্যানের জন্য
-  const qrPayload='SCKAB|ID:'+(stu.id||'')+'|REG:'+(stu.reg_no||'')+'|ROLL:'+(stu.roll||'');
+  // শুধু ইংরেজি অক্ষর (বাংলা অঙ্ক নয়) — QR ছোট ও সহজে স্ক্যানযোগ্য হয়
+  const _en=v=>String(v==null?'':v).replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+  const qrPayload=stu.id?('SCKAB|ID:'+stu.id):('SCKAB|REG:'+_en(stu.reg_no||'')+'|ROLL:'+_en(stu.roll||''));
   const qrUrl=genQrDataUrl(qrPayload,140);
   const photo=stu.photo||'';
   // ওয়াটারমার্ক: টেক্সট "প্রবেশপত্র" — সম্পূর্ণ সাদা-কালো ডিজাইন
@@ -10322,7 +10345,9 @@ async function atStartScan(){
   }
   document.getElementById('at-scan-card').style.display='';
   await atStopScan(); // আগের স্ক্যানার (চললে) নিরাপদে বন্ধ
-  const cfg={fps:10,qrbox:{width:240,height:240}};
+  const cfg={fps:15,qrbox:(w,h)=>{const m=Math.floor(Math.min(w,h)*0.8);return {width:m,height:m};},aspectRatio:1.0,
+    formatsToSupport:(window.Html5QrcodeSupportedFormats?[Html5QrcodeSupportedFormats.QR_CODE]:undefined),
+    experimentalFeatures:{useBarCodeDetector:true}};
   const sc=new Html5Qrcode("at-reader");
   AT_SCANNER=sc;
   const st=document.getElementById('at-scan-status');
@@ -10366,26 +10391,46 @@ async function atStopScan(){
   if(st) st.textContent='বন্ধ';
 }
 function atHandleScan(txt){
-  // de-dup: same code within 3 sec
+  txt=String(txt||'');
   const now=Date.now();
   if(txt===AT_LAST && (now-AT_LAST_T)<3000) return;
   AT_LAST=txt; AT_LAST_T=now;
-  if(AT_PENDING_ATT_ID) return; // খাতার নম্বরের অপেক্ষায় থাকা অবস্থায় QR স্ক্যানার বন্ধ থাকে, তাই এখানে পৌঁছানোর কথা না
-  // payload: SCKAB|ID:..|REG:..|ROLL:..
+  if(AT_PENDING_ATT_ID){toast('আগে খাতার নম্বর দিয়ে সংরক্ষণ করুন','warning');return;}
+  const en=v=>String(v||'').replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+  if(txt.indexOf('SCKAB')!==0){toast('এটি এই সিস্টেমের প্রবেশপত্রের QR নয়','warning');return;}
   let id='', reg='', roll='';
   txt.split('|').forEach(p=>{
-    const [k,v]=p.split(':');
+    const i=p.indexOf(':'); if(i<0)return;
+    const k=p.slice(0,i), v=p.slice(i+1).trim();
     if(k==='ID')id=v;else if(k==='REG')reg=v;else if(k==='ROLL')roll=v;
   });
-  if(!id && !reg && !roll){toast('অজানা QR','warning');return;}
-  document.getElementById('at-scan-status').textContent='প্রাপ্ত: '+(reg||roll||id);
+  if(!id && !reg && !roll){toast('QR-এ শিক্ষার্থীর তথ্য নেই','warning');return;}
+  const stt=document.getElementById('at-scan-status'); if(stt)stt.textContent='QR পাওয়া গেছে, যাচাই হচ্ছে...';
   atMarkBy({id,reg_no:reg,roll});
+}
+async function atScanPhoto(inp){
+  const f=inp&&inp.files&&inp.files[0]; if(inp)inp.value='';
+  if(!f)return;
+  if(!document.getElementById('at-ses').value){toast('সেশন বেছে নিন','warning');return;}
+  if(typeof Html5Qrcode==='undefined'){toast('QR লাইব্রেরি লোড হয়নি','error');return;}
+  document.getElementById('at-scan-card').style.display='';
+  const st=document.getElementById('at-scan-status'); if(st)st.textContent='ছবি পড়া হচ্ছে...';
+  try{
+    await atStopScan();
+    const h=new Html5Qrcode('at-reader-file');
+    const txt=await h.scanFile(f,false);
+    try{h.clear();}catch(e){}
+    AT_LAST='';atHandleScan(txt);
+  }catch(e){
+    if(st)st.textContent='ছবিতে QR পাওয়া যায়নি';
+    showPopup({type:'warning',title:'QR পড়া যায়নি',msg:'ছবিতে QR কোড স্পষ্ট ও পুরোটা আসেনি। কার্ডের QR কাছ থেকে, আলো ঠিক রেখে আবার ছবি তুলুন, অথবা নিচে রেজি/রোল লিখে উপস্থিত করুন।'});
+  }
 }
 function atManualSubmit(){
   const v=document.getElementById('at-manual').value.trim();
   if(!v){toast('রেজি বা রোল দিন','warning');return;}
   // numeric-only short → roll; else reg
-  atMarkBy(/^\d{1,5}$/.test(v)?{roll:v}:{reg_no:v});
+  atMarkBy(/^[0-9০-৯]{1,5}$/.test(v)?{roll:v}:{reg_no:v});
   document.getElementById('at-manual').value='';
 }
 function atMarkBy(payload){
@@ -10428,7 +10473,7 @@ function atMarkBy(payload){
     if(!window.STDS.find(x=>x.id===r.data.id)) window.STDS.push(r.data);
     doMark(r.data);
   }).withFailureHandler(e=>toast(e.message,'error'))
-    .lookupStudentByReg({session_id:sid,reg_no:payload.reg_no||'',roll:payload.roll||''});
+    .lookupStudentByReg({session_id:sid,id:payload.id||'',reg_no:payload.reg_no||'',roll:payload.roll||''});
 }
 function atSaveScriptNo(scriptNo){
   const attId=AT_PENDING_ATT_ID;
