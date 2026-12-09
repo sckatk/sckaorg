@@ -4428,7 +4428,8 @@ const handlers={
         q=row.exam_id?q.where('exam_id','==',row.exam_id):q.where('exam_id','==',null);
         const exist=await q.limit(1).get();
         if(!exist.empty) return {success:true,message:'ইতিমধ্যে উপস্থিত',duplicate:true};
-        const ref=await db.collection('attendance').add(row);
+        const ref=d.id?db.collection('attendance').doc(String(d.id)):db.collection('attendance').doc();
+        await ref.set(row);
         return {success:true,row:{id:ref.id,...row},message:'উপস্থিতি গৃহীত'};
       }catch(e){ return err(e.message); }
     },
@@ -10343,6 +10344,7 @@ async function atStartScan(){
     toast('প্রিভিউ-এ ক্যামেরা ব্লক করা। নতুন ট্যাবে খুলুন।','warning');
     atOfferNewTab();return;
   }
+  window._atPhoto=false;
   document.getElementById('at-scan-card').style.display='';
   await atStopScan(); // আগের স্ক্যানার (চললে) নিরাপদে বন্ধ
   const cfg={fps:15,qrbox:(w,h)=>{const m=Math.floor(Math.min(w,h)*0.8);return {width:m,height:m};},aspectRatio:1.0,
@@ -10416,7 +10418,7 @@ async function atScanPhoto(inp){
   document.getElementById('at-scan-card').style.display='';
   const st=document.getElementById('at-scan-status'); if(st)st.textContent='ছবি পড়া হচ্ছে...';
   try{
-    await atStopScan();
+    await atStopScan(); window._atPhoto=true;
     const h=new Html5Qrcode('at-reader-file');
     const txt=await h.scanFile(f,false);
     try{h.clear();}catch(e){}
@@ -10433,35 +10435,53 @@ function atManualSubmit(){
   atMarkBy(/^[0-9০-৯]{1,5}$/.test(v)?{roll:v}:{reg_no:v});
   document.getElementById('at-manual').value='';
 }
+function atShowScriptBox(attId,name){
+  AT_PENDING_ATT_ID=attId;
+  AT_PENDING_STU_NAME=name;
+  const box=document.getElementById('at-script-box');
+  if(box){
+    document.getElementById('at-script-for').textContent=name;
+    box.style.display='';
+    const inp=document.getElementById('at-script-no'); inp.value='';
+    try{inp.focus({preventScroll:true});}catch(e){}
+  }
+  const st=document.getElementById('at-scan-status');if(st)st.textContent='খাতার নম্বর দিন (স্ক্যান সাময়িক থামানো)...';
+}
+function atHideScriptBox(){
+  AT_PENDING_ATT_ID=null;
+  const box=document.getElementById('at-script-box');if(box)box.style.display='none';
+  const st=document.getElementById('at-scan-status');if(st&&AT_SCANNER)st.textContent='স্ক্যান চলছে...';
+}
 function atMarkBy(payload){
   const sid=document.getElementById('at-ses').value;
   const eid=document.getElementById('at-exm').value;
   const room=document.getElementById('at-room').value;
   if(!sid){toast('সেশন বেছে নিন','warning');return;}
-  // if we have id directly, mark; else lookup
   const doMark=(stu)=>{
+    const nm=stu.name_bn||stu.name_en||'শিক্ষার্থী';
+    // ১) লোকাল তালিকায় আগেই থাকলে সঙ্গে সঙ্গে জানাই (সার্ভারের অপেক্ষা ছাড়া)
+    if(AT_LIST.some(x=>x.student_id===stu.id&&String(x.exam_id||'')===String(eid||''))){
+      infoOpen(nm+' — ইতিমধ্যে উপস্থিতি নেওয়া হয়ে গেছে।','ইতিমধ্যে উপস্থিত');return;
+    }
+    // ২) আশাবাদী UI: স্ক্যান হওয়ামাত্র নাম দেখিয়ে খাতার নম্বরের ঘর খুলি; সার্ভারে সংরক্ষণ পেছনে চলে
+    const newId=db.collection('attendance').doc().id;
+    atShowScriptBox(newId,nm);
+    toast('✓ '+nm+' — উপস্থিতি নেওয়া হচ্ছে','success');
+    const row={id:newId,session_id:sid,exam_id:eid||null,class_id:stu.class_id,room:room||'',student_id:stu.id,note:'',scanned_at:Date.now()};
     google.script.run.withSuccessHandler(r=>{
-      if(r.success){
-        if(r.duplicate){
-          infoOpen((stu.name_bn||stu.name_en||'এই শিক্ষার্থী')+' — ইতিমধ্যে উপস্থিতি নেওয়া হয়ে গেছে।','ইতিমধ্যে উপস্থিত','fa-circle-exclamation','var(--wa)');
-        } else {
-          toast((stu.name_bn||stu.name_en||'')+': '+r.message,'success');
-          // খাতার নম্বর নেওয়ার ধাপ চালু করো — একই QR পুনরায় স্ক্যান হয়ে ভুল নম্বর বসে যাওয়া ঠেকাতে ক্যামেরা বন্ধ করো
-          AT_PENDING_ATT_ID=r.row.id;
-          AT_PENDING_STU_NAME=stu.name_bn||stu.name_en||'শিক্ষার্থী';
-          atStopScan();
-          const box=document.getElementById('at-script-box');
-          if(box){
-            document.getElementById('at-script-for').textContent=AT_PENDING_STU_NAME;
-            box.style.display='';
-            document.getElementById('at-script-no').value='';
-          }
-          const st=document.getElementById('at-scan-status');if(st)st.textContent='খাতার নম্বর দিন (ক্যামেরা সাময়িক বন্ধ)...';
-        }
-        atRefreshList();
-      } else toast(r.message,'error');
-    }).withFailureHandler(e=>toast(e.message,'error'))
-      .markAttendance({session_id:sid,exam_id:eid||null,class_id:stu.class_id,room:room||'',student_id:stu.id});
+      if(r&&r.success&&!r.duplicate){
+        if(!AT_LIST.some(x=>x.id===newId)){AT_LIST.unshift(row);atRender();}
+      }else if(r&&r.success&&r.duplicate){
+        if(AT_PENDING_ATT_ID===newId)atHideScriptBox();
+        infoOpen(nm+' — ইতিমধ্যে উপস্থিতি নেওয়া হয়ে গেছে।','ইতিমধ্যে উপস্থিত');
+      }else{
+        if(AT_PENDING_ATT_ID===newId)atHideScriptBox();
+        toast((r&&r.message)||'উপস্থিতি সংরক্ষণ ব্যর্থ','error');
+      }
+    }).withFailureHandler(e=>{
+      if(AT_PENDING_ATT_ID===newId)atHideScriptBox();
+      toast((e&&e.message)||'উপস্থিতি সংরক্ষণ ব্যর্থ','error');
+    }).markAttendance({id:newId,session_id:sid,exam_id:eid||null,class_id:stu.class_id,room:room||'',student_id:stu.id});
   };
   if(payload.id){
     const st=(window.STDS||[]).find(x=>x.id===payload.id);
@@ -10479,19 +10499,15 @@ function atSaveScriptNo(scriptNo){
   const attId=AT_PENDING_ATT_ID;
   if(!attId)return;
   scriptNo=String(scriptNo||'').trim();
-  google.script.run.withSuccessHandler(r=>{
-    if(r.success) toast('খাতার নম্বর সংরক্ষিত: '+scriptNo,'success');
-    else toast(r.message,'error');
-    AT_PENDING_ATT_ID=null;
-    const box=document.getElementById('at-script-box');if(box)box.style.display='none';
-    atStartScan(); // পরবর্তী শিক্ষার্থীর জন্য ক্যামেরা আবার চালু করো
-    atRefreshList();
-  }).withFailureHandler(()=>{
-    toast('খাতার নম্বর সংরক্ষণ ব্যর্থ','error');
-    AT_PENDING_ATT_ID=null;
-    const box=document.getElementById('at-script-box');if(box)box.style.display='none';
-    atStartScan();
-  }).setAttendanceScriptNo(attId,scriptNo);
+  // সঙ্গে সঙ্গে বক্স বন্ধ করে পরের স্ক্যান চালু; সংরক্ষণ পেছনে চলে
+  const it=AT_LIST.find(x=>x.id===attId); if(it){it.script_no=scriptNo;atRender();}
+  atHideScriptBox();
+  AT_LAST='';
+  if(!AT_SCANNER && !window._atPhoto) atStartScan();
+  toast('খাতার নম্বর: '+scriptNo,'success');
+  google.script.run.withSuccessHandler(r=>{ if(!r||!r.success) toast((r&&r.message)||'খাতার নম্বর সংরক্ষণ ব্যর্থ','error'); })
+    .withFailureHandler(()=>toast('খাতার নম্বর সংরক্ষণ ব্যর্থ — আবার চেষ্টা করুন','error'))
+    .setAttendanceScriptNo(attId,scriptNo);
 }
 function atScriptSubmit(){
   const v=document.getElementById('at-script-no').value.trim();
