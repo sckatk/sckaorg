@@ -2969,6 +2969,8 @@ select.fi{padding-left:12px}
             <div class="ct"><i class="fas fa-users"></i> শিক্ষার্থী তালিকা
               <span class="cls-bdg" id="ad-std-cnt-lbl" style="margin-left:6px">0 জন</span></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-sm" onclick="adMarkAll(true)"><i class="fas fa-check-double"></i> সবাইকে টিক</button>
+              <button class="btn btn-sm" onclick="adMarkAll(false)"><i class="fas fa-rotate-left"></i> টিক মুছুন</button>
               <button class="btn btn-sm btn-wa" onclick="adPrintAll()">
                 <i class="fas fa-print"></i> সকলের প্রবেশপত্র</button>
               <button class="btn btn-sm" onclick="adDownloadAllPdf()">
@@ -3491,8 +3493,13 @@ select.fi{padding-left:12px}
         </div>
         <div class="card" id="ai-list-card" style="display:none">
           <div class="ch"><div class="ct"><i class="fas fa-building-columns"></i> প্রতিষ্ঠান বাছাই <span id="ai-cnt" style="font-weight:400;font-size:.8rem;color:var(--mu)"></span></div></div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:.85rem">
+            <label style="display:flex;gap:5px;align-items:center;cursor:pointer"><input type="radio" name="ai-mode" value="new" checked> শুধু যাদের টিক নেই</label>
+            <label style="display:flex;gap:5px;align-items:center;cursor:pointer"><input type="radio" name="ai-mode" value="all"> সবাই (টিক থাকলেও)</label>
+          </div>
           <div class="iw" style="margin-bottom:10px"><i class="fas fa-search ico"></i>
             <input class="fi" id="ai-q" placeholder="প্রতিষ্ঠানের নাম লিখে সার্চ করুন..." oninput="aiRender()"></div>
+          <label id="ai-showoff-wrap" style="display:none;align-items:center;gap:6px;font-size:.82rem;margin-bottom:10px;cursor:pointer"><input type="checkbox" id="ai-showoff" onchange="aiRender()"> বন্ধ (OFF) প্রতিষ্ঠানগুলোও দেখান <span id="ai-offcnt"></span></label>
           <div id="ai-list" style="display:flex;flex-direction:column;gap:8px"></div>
           <div style="font-size:.75rem;color:var(--mu);margin-top:10px;text-align:center">প্রতিষ্ঠানের সব শ্রেণির শিক্ষার্থীর প্রবেশপত্র একসাথে (শ্রেণি অনুযায়ী, রোল ক্রমে) A4 পেইজে ২টি করে তৈরি হবে।</div>
         </div>
@@ -4258,6 +4265,60 @@ const handlers={
         const snap=await db.collection('admit_card_settings').where('session_id','==',sid).where('exam_id','==',eid).limit(1).get();
         if(snap.empty) return {success:true,data:null};
         const d=snap.docs[0]; return {success:true,data:{id:d.id,...d.data()}};
+      }catch(e){ return err(e.message); }
+    },
+    async markAdmitPrinted(ids,eid,val){
+      try{
+        const FV=firebase.firestore.FieldValue, key='admit_printed.'+eid;
+        for(let i=0;i<ids.length;i+=400){
+          const b=db.batch();
+          ids.slice(i,i+400).forEach(id=>b.update(db.collection('students').doc(id),{[key]:val?true:FV.delete()}));
+          await b.commit();
+        }
+        return {success:true};
+      }catch(e){ return err(e.message); }
+    },
+    async getAdmitPrintStats(sid,eid){
+      try{
+        const snap=await db.collection('students').where('session_id','==',sid).get();
+        const st={};
+        snap.docs.forEach(d=>{const x=d.data(),k=x.inst_id||'';const o=st[k]||(st[k]={t:0,p:0});o.t++;if(x.admit_printed&&x.admit_printed[eid])o.p++;});
+        return {success:true,data:st};
+      }catch(e){ return err(e.message); }
+    },
+    async setAdmitPrintedInst(sid,eid,instId,val){
+      try{
+        const snap=await db.collection('students').where('session_id','==',sid).where('inst_id','==',instId).get();
+        const ids=snap.docs.filter(d=>{const a=d.data().admit_printed;return !!(a&&a[eid])!==!!val;}).map(d=>d.id);
+        const FV=firebase.firestore.FieldValue, key='admit_printed.'+eid;
+        for(let i=0;i<ids.length;i+=400){
+          const b=db.batch();ids.slice(i,i+400).forEach(id=>b.update(db.collection('students').doc(id),{[key]:val?true:FV.delete()}));await b.commit();
+        }
+        return {success:true,count:ids.length};
+      }catch(e){ return err(e.message); }
+    },
+    async resetAdmitPrintedInst(sid,eid,instId){
+      try{
+        const snap=await db.collection('students').where('session_id','==',sid).where('inst_id','==',instId).get();
+        const ids=snap.docs.filter(d=>{const a=d.data().admit_printed;return a&&a[eid];}).map(d=>d.id);
+        const FV=firebase.firestore.FieldValue, key='admit_printed.'+eid;
+        for(let i=0;i<ids.length;i+=400){
+          const b=db.batch();ids.slice(i,i+400).forEach(id=>b.update(db.collection('students').doc(id),{[key]:FV.delete()}));await b.commit();
+        }
+        return {success:true,count:ids.length};
+      }catch(e){ return err(e.message); }
+    },
+    async getAdmitInstOff(sid,eid){
+      try{
+        const d=await db.collection('admit_inst_off').doc(sid+'__'+eid).get();
+        return {success:true,data:(d.exists&&d.data().off)||{}};
+      }catch(e){ return err(e.message); }
+    },
+    async setAdmitInstOff(sid,eid,instId,off){
+      try{
+        const FV=firebase.firestore.FieldValue;
+        await db.collection('admit_inst_off').doc(sid+'__'+eid).set({off:{[instId]:off?true:FV.delete()}},{merge:true});
+        return {success:true};
       }catch(e){ return err(e.message); }
     },
     async saveAdmitSettings(d){
@@ -6317,7 +6378,7 @@ function slExcelDownload(){
 }
 
 // ===== প্রতিষ্ঠান অনুযায়ী প্রবেশপত্র =====
-let AI_SET=null;
+let AI_SET=null, AI_OFF={}, AI_STAT={};
 function aiInit(){
   if(CR==='institution' && !ADMIT_INST_ALLOW){toast('সুপার এডমিন এখনো প্রবেশপত্র ডাউনলোডের অনুমতি দেননি','warning');goPage('db');return;}
   document.getElementById('ai-ses').innerHTML='<option value="">-- সেশন --</option>'+(SESS||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.session_name||x.name)}</option>`).join('');
@@ -6345,25 +6406,68 @@ function aiExmChange(){
   card.style.display='';
   document.getElementById('ai-q').value='';
   google.script.run.withSuccessHandler(r=>{AI_SET=(r&&r.data)||null;}).withFailureHandler(()=>{}).getAdmitSettings(sid,eid);
-  aiRender();
+  AI_OFF={};AI_STAT={};aiRender();
+  aiLoadStats();
+  google.script.run.withSuccessHandler(r=>{AI_OFF=(r&&r.data)||{};aiRender();}).withFailureHandler(()=>{}).getAdmitInstOff(sid,eid);
+}
+function aiLoadStats(){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  if(!sid||!eid)return;
+  google.script.run.withSuccessHandler(r=>{AI_STAT=(r&&r.data)||{};aiRender();}).withFailureHandler(()=>{}).getAdmitPrintStats(sid,eid);
+}
+async function aiTickAll(instId){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  const nm=(INST.find(x=>String(x.id)===String(instId))||{}).inst_name||'';
+  const yes=await popupConfirm({type:'info',title:'সবাইকে টিক দেবেন?',msg:nm+' — এর সব শিক্ষার্থীকে "প্রিন্ট হয়েছে" টিক দেওয়া হবে। এরপর "শুধু যাদের টিক নেই" বাছলে নতুনদের কার্ডই আসবে।',ok:'হ্যাঁ, টিক দিন'});
+  if(!yes)return;
+  google.script.run.withSuccessHandler(r=>{toast(r&&r.success?'সবাইকে টিক দেওয়া হয়েছে':'ব্যর্থ',r&&r.success?'success':'error');aiLoadStats();}).withFailureHandler(()=>toast('ব্যর্থ','error')).setAdmitPrintedInst(sid,eid,instId,true);
+}
+async function aiReset(instId){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  const nm=(INST.find(x=>String(x.id)===String(instId))||{}).inst_name||'';
+  const yes=await popupConfirm({type:'warning',title:'প্রিন্ট চিহ্ন মুছবেন?',msg:nm+' — এর সব শিক্ষার্থীর "প্রিন্ট হয়েছে" চিহ্ন মুছে যাবে। রোল/রেজি. নম্বর অপরিবর্তিত থাকবে।',ok:'হ্যাঁ, মুছুন'});
+  if(!yes)return;
+  google.script.run.withSuccessHandler(r=>{toast(r&&r.success?'চিহ্ন মোছা হয়েছে':'ব্যর্থ',r&&r.success?'success':'error');aiLoadStats();}).withFailureHandler(()=>toast('ব্যর্থ','error')).resetAdmitPrintedInst(sid,eid,instId);
 }
 function aiRender(){
   const q=(document.getElementById('ai-q').value||'').trim().toLowerCase();
-  let list=CR==='institution'?INST.filter(x=>String(x.id)===String(CUR_INST_ROW_ID)):INST.slice();
-  list.sort((a,b)=>String(a.inst_name||'').localeCompare(String(b.inst_name||''),'bn'));
+  const isAdm=CR!=='institution';
+  let all=CR==='institution'?INST.filter(x=>String(x.id)===String(CUR_INST_ROW_ID)):INST.slice();
+  all.sort((a,b)=>String(a.inst_name||'').localeCompare(String(b.inst_name||''),'bn'));
+  const offN=all.filter(x=>AI_OFF[x.id]).length;
+  const showOff=isAdm&&document.getElementById('ai-showoff').checked;
+  document.getElementById('ai-showoff-wrap').style.display=(isAdm&&offN)?'flex':'none';
+  document.getElementById('ai-offcnt').textContent=offN?'('+offN+' টি)':'';
+  let list=all.filter(x=>showOff||!AI_OFF[x.id]);
   if(q) list=list.filter(x=>String(x.inst_name||'').toLowerCase().includes(q)||String(x.inst_code||'').toLowerCase().includes(q));
   document.getElementById('ai-cnt').textContent='('+list.length+' টি)';
-  document.getElementById('ai-list').innerHTML=list.length?list.map(x=>`
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--bd,#e5e7eb);border-radius:10px;padding:8px 12px">
-      <div style="flex:1;min-width:160px;font-weight:600">${esc(x.inst_name||'')}</div>
-      <button class="btn btn-pr btn-sm" onclick="aiDownload('${esc(x.id)}',false,this)"><i class="fas fa-file-pdf"></i> ডাউনলোড</button>
-      <button class="btn btn-sec btn-sm" onclick="aiDownload('${esc(x.id)}',true,this)"><i class="fas fa-print"></i> প্রিন্ট</button>
-    </div>`).join(''):'<div class="te" style="text-align:center;padding:16px;color:var(--mu)">কোনো প্রতিষ্ঠান পাওয়া যায়নি</div>';
+  document.getElementById('ai-list').innerHTML=list.length?list.map(x=>{
+    const off=!!AI_OFF[x.id];
+    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--bd,#e5e7eb);border-radius:10px;padding:8px 12px;${off?'opacity:.6;background:rgba(0,0,0,.03)':''}">
+      ${isAdm?`<label class="tg-sw" title="প্রবেশপত্র ON/OFF"><input type="checkbox" ${off?'':'checked'} onchange="aiToggle('${esc(x.id)}',this.checked)"><span class="tg-track"></span><span class="tg-thumb"></span></label>`:''}
+      <div style="flex:1;min-width:160px;font-weight:600">${esc(x.inst_name||'')} ${(()=>{const t=AI_STAT[x.id];return t?`<span style="font-size:.72rem;font-weight:500;color:${t.p>=t.t&&t.t?'#15803d':'var(--mu)'}">টিক ${t.p}/${t.t}</span>`:''})()} ${off?'<span style="font-size:.72rem;color:var(--er,#e53e3e)">(বন্ধ)</span>':''}</div>
+      ${isAdm?`<button class="btn btn-sm" title="সবাইকে টিক দিন" onclick="aiTickAll('${esc(x.id)}')"><i class="fas fa-check-double"></i></button>`:''}
+      ${isAdm&&AI_STAT[x.id]&&AI_STAT[x.id].p?`<button class="btn btn-sm" title="প্রিন্ট চিহ্ন মুছুন" onclick="aiReset('${esc(x.id)}')"><i class="fas fa-rotate-left"></i></button>`:''}
+      <button class="btn btn-pr btn-sm" ${off?'disabled':''} onclick="aiDownload('${esc(x.id)}',false,this)"><i class="fas fa-file-pdf"></i> ডাউনলোড</button>
+      <button class="btn btn-sec btn-sm" ${off?'disabled':''} onclick="aiDownload('${esc(x.id)}',true,this)"><i class="fas fa-print"></i> প্রিন্ট</button>
+    </div>`;}).join(''):'<div class="te" style="text-align:center;padding:16px;color:var(--mu)">কোনো প্রতিষ্ঠান পাওয়া যায়নি</div>';
+}
+function aiToggle(instId,on){
+  const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
+  if(!sid||!eid)return;
+  if(on) delete AI_OFF[instId]; else AI_OFF[instId]=true;
+  const nm=(INST.find(x=>String(x.id)===String(instId))||{}).inst_name||'';
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success) toast(nm+(on?' — প্রবেশপত্র চালু':' — তালিকা থেকে লুকানো হয়েছে (রোল/রেজি. অপরিবর্তিত)'),'success');
+    else {toast('সংরক্ষণ ব্যর্থ','error'); if(on)AI_OFF[instId]=true; else delete AI_OFF[instId];}
+    aiRender();
+  }).withFailureHandler(()=>{toast('সংরক্ষণ ব্যর্থ','error'); if(on)AI_OFF[instId]=true; else delete AI_OFF[instId]; aiRender();}).setAdmitInstOff(sid,eid,instId,!on);
 }
 async function aiDownload(instId,printOnly,btn){
   const sid=document.getElementById('ai-ses').value, eid=document.getElementById('ai-exm').value;
   if(!sid||!eid){toast('সেশন ও পরীক্ষা বেছে নিন','warning');return;}
   const inst=INST.find(x=>String(x.id)===String(instId))||{};
+  if(AI_OFF[instId]&&CR==='institution'){toast('এই প্রতিষ্ঠানের প্রবেশপত্র এখন বন্ধ আছে','warning');return;}
   if(btn)btn.disabled=true;
   const call=(fn,...a)=>new Promise(res=>google.script.run.withSuccessHandler(r=>res(r)).withFailureHandler(()=>res(null))[fn](...a));
   const bak={set:AD_SET,map:AD_SUBJ_MAP,sub:AD_SUBJ};
@@ -6383,6 +6487,10 @@ async function aiDownload(instId,printOnly,btn){
       arr.forEach(s=>stds.push({...s,class_id:c.id}));
     });
     if(!stds.length){toast('এই প্রতিষ্ঠানে কোনো শিক্ষার্থী নেই','warning');return;}
+    const mode=(document.querySelector('input[name="ai-mode"]:checked')||{}).value||'new';
+    const todo=mode==='new'?stds.filter(x=>!adIsPrinted(x,eid)):stds;
+    if(!todo.length){await showPopup({type:'info',title:'সবাইকে টিক দেওয়া আছে',msg:'এই প্রতিষ্ঠানের সবার "প্রিন্ট হয়েছে" টিক দেওয়া আছে। আবার নিতে চাইলে "সবাই (টিক থাকলেও)" বাছুন।'});return;}
+    stds.length=0;todo.forEach(x=>stds.push(x));
     AD_SET=AI_SET;AD_SUBJ_MAP=map;AD_SUBJ=[];window._adInstMode=true;
     const cards=await adBuildCardsForPdf(stds);
     const name='admit-'+String(inst.inst_name||'institution').replace(/[\\/:*?"<>|\s]+/g,'_');
@@ -9293,6 +9401,10 @@ async function adLoadStds(){
   const call=(fn,...a)=>new Promise(res=>google.script.run.withSuccessHandler(r=>res(r)).withFailureHandler(()=>res(null))[fn](...a));
   const lists=await Promise.all(ids.map(id=>call('getStudentsForAdmit',sid,id,instFilter)));
   AD_STDS=[];lists.forEach(r=>{AD_STDS=AD_STDS.concat((r&&r.data)||[]);});
+  if(isInst){ // প্রতিষ্ঠান লগইনে: সুপার এডমিন OFF করলে প্রবেশপত্র লুকানো থাকবে
+    const off=await call('getAdmitInstOff',sid,eid);
+    if(off&&off.data&&off.data[CUR_INST_ROW_ID]){AD_STDS=[];toast('আপনার প্রতিষ্ঠানের প্রবেশপত্র এখন বন্ধ আছে','warning');}
+  }
   AD_SUBJ_MAP={};
   const subs=await Promise.all(AD_GRP.map(id=>call('getAdmitSubjects',sid,eid,id)));
   AD_GRP.forEach((id,i)=>{AD_SUBJ_MAP[id]=(subs[i]&&subs[i].data)||[];});
@@ -9335,7 +9447,7 @@ function adStdRender(){
   tb.innerHTML=AD_STDS.map((s,i)=>`
     <tr>
       <td>${i+1}</td>
-      <td><strong>${esc(s.name_bn||s.name_en||'')}</strong></td>
+      <td><strong>${esc(s.name_bn||s.name_en||'')}</strong> <label style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;cursor:pointer;white-space:nowrap;margin-left:4px"><input type="checkbox" ${adIsPrinted(s,document.getElementById('ad-exm').value)?'checked':''} onchange="adToggleMark(${i})"> প্রিন্ট হয়েছে</label></td>
       <td>${esc(s.father_name||'')}</td>
       <td>${isInst?esc(s.roll||''):`<input class="fi" style="max-width:90px;padding:5px 8px" value="${esc(s.roll||'')}" onblur="adSaveStdField('${esc(s.id)}','roll',this.value,${i})">`}</td>
       <td>${isInst?esc(s.reg_no||''):`<input class="fi" style="max-width:110px;padding:5px 8px" value="${esc(s.reg_no||'')}" onblur="adSaveStdField('${esc(s.id)}','reg_no',this.value,${i})">`}</td>
@@ -9711,6 +9823,21 @@ async function adVectorPdf(cards, filename){
   }
   await showPopup({type:'info',title:'স্বচ্ছ PDF সংরক্ষণ',msg:'এখন প্রিন্ট ডায়ালগ খুলবে। সেখানে প্রিন্টার হিসেবে “PDF হিসেবে সংরক্ষণ করুন” (Save as PDF) বেছে নিন। এভাবে সংরক্ষিত PDF-এর লেখা জুম করলেও একদম পরিষ্কার থাকবে।',ok:'চালিয়ে যান'});
   if(!adPrintWindow(html,title)){ adDownloadPdf(cards,filename); }
+}
+function adIsPrinted(s,eid){return !!(s&&s.admit_printed&&s.admit_printed[eid]);}
+// প্রিন্ট/ডাউনলোড হলে শিক্ষার্থীদের "প্রিন্ট হয়েছে" চিহ্নিত করে (এই পরীক্ষার জন্য)
+async function adMark(list,val,eid){
+  eid=eid||document.getElementById('ad-exm').value;
+  const arr=(list||[]).filter(x=>x&&x.id);
+  if(!eid||!arr.length)return;
+  arr.forEach(x=>{const m=Object.assign({},x.admit_printed||{});if(val)m[eid]=true;else delete m[eid];x.admit_printed=m;});
+  try{ await new Promise(res=>google.script.run.withSuccessHandler(res).withFailureHandler(res).markAdmitPrinted(arr.map(x=>x.id),eid,!!val)); }catch(e){}
+  try{ if(typeof adStdRender==='function'&&document.getElementById('ad-std-tb'))adStdRender(); }catch(e){}
+}
+function adMarkAll(v){ if(!AD_STDS.length)return; adMark(AD_STDS,v).then(()=>toast(v?'সবাইকে "প্রিন্ট হয়েছে" টিক দেওয়া হয়েছে':'টিক মুছে ফেলা হয়েছে','success')); }
+function adToggleMark(i){
+  const s=AD_STDS[i];if(!s)return;
+  adMark([s],!adIsPrinted(s,document.getElementById('ad-exm').value));
 }
 function adPrintOne(i){
   const stu=AD_STDS[i];if(!stu)return;
