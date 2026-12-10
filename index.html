@@ -2982,10 +2982,10 @@ select.fi{padding-left:12px}
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
               <div><label class="fl">রোল শুরু হবে</label><input class="fi" id="ad-auto-roll" placeholder="যেমন: 1 বা ১" style="width:120px"></div>
               <div><label class="fl">রেজি. নং শুরু হবে</label><input class="fi" id="ad-auto-reg" placeholder="যেমন: 2026001 বা ২০২৬০০১" style="width:160px"></div>
-              <label style="display:flex;gap:6px;align-items:center;font-size:.82rem"><input type="checkbox" id="ad-auto-over"> যাদের আছে তাদেরটাও বদলান</label>
+              <label style="display:flex;gap:6px;align-items:center;font-size:.82rem"><input type="checkbox" id="ad-auto-over"> যাদের আছে তাদেরটাও বদলান (রেজি. সহ)</label>
               <button class="btn btn-pr btn-sm" onclick="adAutoGen()"><i class="fas fa-bolt"></i> অটো তৈরি করুন</button>
             </div>
-            <div style="font-size:.74rem;color:var(--mu);margin-top:6px">ফাঁকা ঘরগুলোতে দেওয়া নম্বর থেকে ক্রমানুসারে বসবে। পরে ম্যানুয়ালি বদলানো যাবে। ঘর ফাঁকা রাখলে সেই ফিল্ড বাদ থাকবে। একবার তৈরি করলে এই শ্রেণিতে পরে যুক্ত বা অনুমোদিত নতুন শিক্ষার্থীরা পরবর্তী নম্বর নিজে থেকেই পাবে।</div>
+            <div style="font-size:.74rem;color:var(--mu);margin-top:6px">প্রথমবার চালু করলে আগের (প্রতিষ্ঠানের দেওয়া) রোল থাকলেও পরীক্ষার রোল বসবে, আগেরটি প্রতিষ্ঠান রোল হিসেবে জমা থাকবে। পরে শুধু ফাঁকা ঘরগুলোতে ক্রমানুসারে বসবে। পরে ম্যানুয়ালি বদলানো যাবে। ঘর ফাঁকা রাখলে সেই ফিল্ড বাদ থাকবে। একবার তৈরি করলে এই শ্রেণিতে পরে যুক্ত বা অনুমোদিত নতুন শিক্ষার্থীরা পরবর্তী নম্বর নিজে থেকেই পাবে।</div>
             <div class="tg-row" id="ad-auto-tg-row" style="margin-top:10px">
               <div class="tg-info">
                 <div class="tg-lbl">নতুন শিক্ষার্থীর জন্য অটো নম্বর: <span id="ad-auto-state">বন্ধ</span></div>
@@ -4400,8 +4400,9 @@ const handlers={
       }catch(e){ return err(e.message); }
     },
     async updateStudentRegRoll(d){
-      const {id,reg_no,roll}=d;
+      const {id,reg_no,roll,inst_roll}=d;
       const upd={};
+      if(inst_roll!==undefined) upd.inst_roll=String(inst_roll||'');
       if(reg_no!==undefined) upd.reg_no=String(reg_no||'');
       if(roll!==undefined) upd.roll=String(roll||'');
       try{ await db.collection('students').doc(String(id)).update(upd); return ok('আপডেট হয়েছে'); }
@@ -9488,13 +9489,44 @@ function adSeq(start){
   if(!m) return null;
   return {pre:m[1],n:parseInt(adEn(m[2]),10),len:m[2].length,bn:/[০-৯]/.test(m[2])};
 }
-function adAutoGen(){
-  const rs=document.getElementById('ad-auto-roll').value.trim();
-  const gs=document.getElementById('ad-auto-reg').value.trim();
-  const over=document.getElementById('ad-auto-over').checked;
+async function adAutoGen(){
+  let rs=document.getElementById('ad-auto-roll').value.trim();
+  let gs=document.getElementById('ad-auto-reg').value.trim();
+  const overChk=document.getElementById('ad-auto-over').checked;
+  const _cid=document.getElementById('ad-cls').value;
+  const _cfg0=await new Promise(res=>google.script.run.withSuccessHandler(r=>res(r&&r.data)).withFailureHandler(()=>res(null)).getClassNumbering(_cid));
+  const _active=!!(_cfg0&&(_cfg0.roll||_cfg0.reg));
+  // অটো আগে থেকে চালু থাকলে শুরুর নম্বর না দিলেও চলবে: "পরবর্তী নম্বর" থেকেই ফাঁকাগুলো পূরণ হবে
+  const _nx=q=>q&&q.n!=null?(q.pre||'')+(q.bn?adToBn(String(q.n).padStart(q.len||1,'0')):String(q.n).padStart(q.len||1,'0')):'';
+  if(_active&&!rs&&!gs){ rs=_nx(_cfg0.roll); gs=_nx(_cfg0.reg); }
   if(!rs&&!gs){showPopup({type:'warning',title:'শুরুর নম্বর দিন',msg:'রোল বা রেজি. নম্বরের অন্তত একটির শুরুর মান লিখুন, তারপর “অটো তৈরি করুন” চাপুন।'});return;}
   const jobs=[['roll',rs],['reg_no',gs]].filter(j=>j[1]);
   for(const j of jobs){ if(!adSeq(j[1])){showPopup({type:'warning',title:'নম্বরটি সঠিক নয়',msg:'নম্বরের শেষে অন্তত একটি অঙ্ক (বাংলা বা ইংরেজি) থাকতে হবে। যেমন: ১, 101, R-001'});return;} }
+  // অটো আগে থেকে চালু ছিল কিনা দেখি: প্রথমবার চালু করলে আগের (প্রতিষ্ঠানের দেওয়া) রোল থাকলেও পরীক্ষার রোল বসবে
+  const firstTime=!_active;
+  if(!firstTime&&overChk){
+    const ok=await popupConfirm({type:'warning',title:'সবার নম্বর নতুন করে বসবে?',msg:'অটো আগে থেকেই চালু আছে। এখন চালালে বিদ্যমান সবার রোল/রেজি. বদলে যাবে — আগে ছাপা প্রবেশপত্রের সাথে মিলবে না।',ok:'হ্যাঁ, নতুন করে বসান'});
+    if(!ok)return;
+  }
+  const overRoll=overChk||firstTime, overReg=overChk;
+  const blank=v=>!String(v==null?'':v).trim();
+  // অটো চালু থাকলে: রোল ফাঁকা অথবা অটো-ক্রমের (একই অঙ্কসংখ্যা, পরবর্তী নম্বরের আগের) বাইরে হলে সেটি প্রতিষ্ঠানের দেওয়া রোল ধরা হয় → পরীক্ষার রোল বসবে
+  const rq=_active&&_cfg0.roll&&_cfg0.roll.n!=null?_cfg0.roll:null;
+  const fitsSeq=v=>{
+    if(!rq)return !blank(v);
+    const t=adEn(String(v||'').trim()), pre=adEn(rq.pre||'');
+    if(!t.startsWith(pre))return false;
+    const r=t.slice(pre.length);
+    return /^\d+$/.test(r)&&r.length===(rq.len||1)&&parseInt(r,10)<rq.n;
+  };
+  const needsRoll=v=>blank(v)||!fitsSeq(v);
+  if(_active&&!overRoll){
+    const inst=AD_STDS.filter(x=>!blank(x.roll)&&!fitsSeq(x.roll)).length;
+    if(inst){
+      const ok=await popupConfirm({type:'info',title:'প্রতিষ্ঠান রোল সরানো হবে',msg:inst+' জনের রোল অটো-ক্রমের বাইরে (প্রতিষ্ঠানের দেওয়া রোল)। তাদের জন্য পরীক্ষার রোল বসবে, আগের রোল "প্রতিষ্ঠান রোল" হিসেবে জমা থাকবে। যাদের নম্বর অটো-ক্রমে আছে তাদের কিছু বদলাবে না।',ok:'চালিয়ে যান'});
+      if(!ok)return;
+    }
+  }
   const changes=[]; // {idx,id,roll?,reg_no?}
   const cfg={};
   // ক্রম: শ্রেণি অনুযায়ী (মূল শ্রেণি আগে), প্রতিটি শ্রেণিতে একই প্রতিষ্ঠানের সবাই পাশাপাশি (মাঝে অন্য প্রতিষ্ঠান নয়), প্রতিষ্ঠানের ভেতরে নামের ক্রমে
@@ -9512,11 +9544,13 @@ function adAutoGen(){
     const q=adSeq(start);
     let n=q.n;
     const used=new Set();
-    if(!over) AD_STDS.forEach(s=>{ if(s[field]) used.add(adEn(s[field])); });
+    const over=(field==='roll')?overRoll:overReg;
+    const need=v=>field==='roll'?needsRoll(v):blank(v);
+    if(!over) AD_STDS.forEach(s=>{ if(!need(s[field])) used.add(adEn(s[field])); });
     const fmt=v=>{const d=String(v).padStart(q.len,'0');return q.pre+(q.bn?adToBn(d):d);};
     order.forEach(i=>{
       const s=AD_STDS[i];
-      if(!over && s[field]) return;
+      if(!over && !need(s[field])) return;
       while(used.has(adEn(fmt(n)))) n++;
       const val=fmt(n); n++;
       let c=changes.find(x=>x.idx===i);
@@ -9525,6 +9559,7 @@ function adAutoGen(){
     });
     cfg[field==='reg_no'?'reg':'roll']={pre:q.pre,n:n,len:q.len,bn:q.bn};
   });
+  if(_active){ if(!cfg.roll&&_cfg0.roll)cfg.roll=_cfg0.roll; if(!cfg.reg&&_cfg0.reg)cfg.reg=_cfg0.reg; }
   const clsId=document.getElementById('ad-cls').value;
   if(clsId&&Object.keys(cfg).length) google.script.run.withSuccessHandler(()=>adAutoStatus()).withFailureHandler(()=>{}).saveClassNumbering(clsId,cfg,[clsId,...AD_GRP]);
   const fv=q=>q?(q.pre||'')+(q.bn?adToBn(String(q.n).padStart(q.len,'0')):String(q.n).padStart(q.len,'0')):'—';
@@ -9534,7 +9569,10 @@ function adAutoGen(){
   toast(changes.length+' জনের নম্বর সংরক্ষণ হচ্ছে...','warning');
   changes.forEach(c=>{
     const d={id:c.id};
-    if(c.roll!==undefined){d.roll=c.roll;AD_STDS[c.idx].roll=c.roll;}
+    if(c.roll!==undefined){
+      const old=String(AD_STDS[c.idx].roll||'').trim();
+      if(old&&!String(AD_STDS[c.idx].inst_roll||'').trim()&&adEn(old)!==adEn(c.roll)){d.inst_roll=old;AD_STDS[c.idx].inst_roll=old;}
+      d.roll=c.roll;AD_STDS[c.idx].roll=c.roll;}
     if(c.reg_no!==undefined){d.reg_no=c.reg_no;AD_STDS[c.idx].reg_no=c.reg_no;}
     google.script.run.withSuccessHandler(r=>{
       if(r&&r.success===false)fail++; done++;
