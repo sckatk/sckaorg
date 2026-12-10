@@ -4211,8 +4211,9 @@ const handlers={
         if(s.global_std_allow==='false') return err('শিক্ষার্থী যুক্ত করার অনুমতি বর্তমানে বন্ধ আছে — সুপার এডমিনের সাথে যোগাযোগ করুন');
       }
       try{
-        const nums=await takeNumbers(d.class_id,{roll:!String(d.roll||'').trim(),reg:!String(d.reg_no||'').trim()});
-        if(nums.roll) d.roll=nums.roll;
+        // অটো রোল চালু থাকলে ফরমে দেওয়া রোল = প্রতিষ্ঠান রোল (inst_roll); পরীক্ষার রোল এডমিনের তালিকা থেকে বসে
+        const nums=await takeNumbers(d.class_id,{roll:true,reg:!String(d.reg_no||'').trim()});
+        if(nums.roll){ if(String(d.roll||'').trim()) d.inst_roll=String(d.roll).trim(); d.roll=nums.roll; }
         if(nums.reg_no) d.reg_no=nums.reg_no;
       }catch(e){}
       return STD.add(d);
@@ -4606,14 +4607,15 @@ const handlers={
         const snap=await db.collection('direct_applications').doc(String(id)).get();
         if(!snap.exists) return err('আবেদন পাওয়া যায়নি');
         const d=snap.data();
-        const nums=await takeNumbers(d.class_id,{roll:!String(d.roll||'').trim(),reg:true});
+        const nums=await takeNumbers(d.class_id,{roll:true,reg:true});
+        const _instRoll=nums.roll?String(d.roll||'').trim():'';
         await db.collection('students').add({
           inst_id:d.inst_id||'',inst_name:d.inst_name||'',
           session_id:d.session_id||'',session_name:d.session_name||'',
           class_id:d.class_id||'',class_name:d.class_name||'',
           name_bn:d.name_bn||'',name_en:d.name_en||'',
           father_name:d.father_name||'',mother_name:d.mother_name||'',
-          dob:d.dob||'',roll:d.roll||nums.roll||'',reg_no:nums.reg_no||'',inst_mobile:'',guardian_mobile:d.guardian_mobile||'',
+          dob:d.dob||'',roll:nums.roll||d.roll||'',inst_roll:_instRoll,reg_no:nums.reg_no||'',inst_mobile:'',guardian_mobile:d.guardian_mobile||'',
           birth_reg_no:d.birth_reg_no||'',
           photo:d.photo||'',photo_file_id:d.photo_file_id||'',created_at:Date.now()
         });
