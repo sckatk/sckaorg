@@ -9361,6 +9361,7 @@ function adOnExmChange(){
   if(!eid)return;
   google.script.run.withSuccessHandler(res=>{
     AD_SET=(res&&res.data)||null;
+    adPrefetchSign();
     const d=AD_SET||{};
     document.getElementById('ad-title').value=d.header_title||'';
     document.getElementById('ad-sub').value=d.sub_title||'';
@@ -9389,7 +9390,7 @@ function adSaveSettings(){
   const btn=document.getElementById('ad-set-btn');btn.disabled=true;
   google.script.run.withSuccessHandler(res=>{
     btn.disabled=false;
-    if(res.success){AD_SET=payload;toast(res.message);}else toast(res.message,'error');
+    if(res.success){AD_SET=payload;adPrefetchSign();toast(res.message);}else toast(res.message,'error');
   }).withFailureHandler(e=>{btn.disabled=false;toast('ত্রুটি: '+e.message,'error');})
     .saveAdmitSettings(payload);
 }
@@ -9800,9 +9801,9 @@ function adPrintCss(){
     @page{size:210mm 297mm;margin:0}
     *{box-sizing:border-box;font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;margin:0;padding:0;background:#fff;color:#000;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased}
-    .ac-page{display:flex;flex-direction:column;gap:6mm;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;width:210mm;height:296mm;padding:7mm 6mm;box-sizing:border-box;overflow:hidden}
+    .ac-page{display:flex;flex-direction:column;gap:9mm;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;width:210mm;height:296mm;padding:7mm;box-sizing:border-box;overflow:hidden}
     .ac-page:last-child{page-break-after:auto;break-after:auto}
-    .ac{position:relative;border:2px solid #0b1f3a;border-radius:10px;padding:10px 16px 7px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden;display:flex;flex-direction:column}
+    .ac{position:relative;border:2px solid #0b1f3a;border-radius:10px;padding:10px 16px 7px;background:#fff;width:100%;height:137mm;flex:0 0 137mm;overflow:hidden;display:flex;flex-direction:column}
     .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
     .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px;display:none}
     .ac-hd,.ac-bd{position:relative;z-index:1}
@@ -9888,6 +9889,15 @@ async function adVectorPdf(cards, filename){
   await showPopup({type:'info',title:'স্বচ্ছ PDF সংরক্ষণ',msg:'এখন প্রিন্ট ডায়ালগ খুলবে। সেখানে প্রিন্টার হিসেবে “PDF হিসেবে সংরক্ষণ করুন” (Save as PDF) বেছে নিন। এভাবে সংরক্ষিত PDF-এর লেখা জুম করলেও একদম পরিষ্কার থাকবে।',ok:'চালিয়ে যান'});
   if(!adPrintWindow(html,title)){ adDownloadPdf(cards,filename); }
 }
+// স্বাক্ষরের ছবি আগেই data URL করে রাখি — কম্পিউটারের প্রিন্ট উইন্ডোতে রিমোট ছবি লোড না হলেও দেখা যায়
+async function adPrefetchSign(){
+  try{
+    const sg=(AD_SET||{}).controller_sign_url;
+    if(!sg){window._adSignData='';return;}
+    const d=await photoToDataUrl(sg);
+    window._adSignData=(d&&d.indexOf('data:')===0)?d:'';
+  }catch(e){window._adSignData='';}
+}
 function adIsPrinted(s,eid){return !!(s&&s.admit_printed&&s.admit_printed[eid]);}
 // প্রিন্ট/ডাউনলোড হলে শিক্ষার্থীদের "প্রিন্ট হয়েছে" চিহ্নিত করে (এই পরীক্ষার জন্য)
 async function adMark(list,val,eid){
@@ -9966,8 +9976,8 @@ function adPdfStyle(){
     *{box-sizing:border-box;font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{font-family:'SolaimanLipi','Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;margin:0;padding:0;background:#fff;color:#000;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased}
     .pdf-wrap{width:210mm;margin:0;background:#fff;padding:0}
-    .ac-page{display:flex;flex-direction:column;gap:6mm;width:210mm;height:297mm;padding:7mm 6mm;box-sizing:border-box;overflow:hidden;background:#fff}
-    .ac{position:relative;border:2px solid #0b1f3a;border-radius:10px;padding:10px 16px 7px;background:#fff;width:100%;height:138mm;flex:0 0 138mm;overflow:hidden;display:flex;flex-direction:column}
+    .ac-page{display:flex;flex-direction:column;gap:9mm;width:210mm;height:297mm;padding:7mm;box-sizing:border-box;overflow:hidden;background:#fff}
+    .ac{position:relative;border:2px solid #0b1f3a;border-radius:10px;padding:10px 16px 7px;background:#fff;width:100%;height:137mm;flex:0 0 137mm;overflow:hidden;display:flex;flex-direction:column}
     .ac-frame{position:absolute;top:4px;left:4px;right:4px;bottom:4px;border:.6px solid #c9b27c;border-radius:7px;pointer-events:none;z-index:0}
     .ac-wm-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:90px;font-weight:900;color:#1e3a5f;opacity:.04;pointer-events:none;user-select:none;z-index:0;white-space:nowrap;letter-spacing:6px;display:none}
     .ac-hd,.ac-bd{position:relative;z-index:1}
@@ -10055,7 +10065,7 @@ async function adDownloadPdf(cards, filename){
       var cardEls=pages[pi].querySelectorAll('.ac');
       for(var ci=0;ci<cardEls.length;ci++){
         var cv=await snap(cardEls[ci]);
-        pdf.addImage(cv.toDataURL('image/jpeg',0.98),'JPEG',6,7+ci*144,198,138,undefined,'NONE');
+        pdf.addImage(cv.toDataURL('image/jpeg',0.98),'JPEG',7,7+ci*146,196,137,undefined,'NONE');
         cv.width=cv.height=0;
       }
     }
@@ -10085,8 +10095,7 @@ function photoToDataUrl(url){
 }
 async function adBuildCardsForPdf(students){
   const out=[];
-  window._adSignData='';
-  try{const sg=(AD_SET||{}).controller_sign_url; if(sg) window._adSignData=await photoToDataUrl(sg)||'';}catch(e){}
+  await adPrefetchSign();
   for(const stu of students){
     let card=stu;
     if(stu.photo){
