@@ -9848,7 +9848,19 @@ function adPrintFullHtml(html,title){
     <link href="https://fonts.maateen.me/solaiman-lipi/font.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <style>${adPrintCss()}</style></head><body>${html}</body></html>`;
+    <style>${adPrintCss()}</style>
+    <script>
+      // প্রতিষ্ঠানের নাম/বিষয় বেশি লম্বা হলে কার্ডের ভেতরের অংশ আপনাআপনি ছোট হয়ে আঁটে — স্বাক্ষর যেন নিচে বেরিয়ে না যায়
+      window.__acFit=function(){
+        var cs=document.querySelectorAll('.ac');
+        for(var i=0;i<cs.length;i++){
+          var b=cs[i].querySelector('.ac-bd'); if(!b)continue;
+          b.style.zoom=1; var z=1;
+          while(z>0.55 && (b.scrollHeight>b.clientHeight+1 || cs[i].scrollHeight>cs[i].clientHeight+1)){ z-=0.02; b.style.zoom=z; }
+        }
+      };
+      window.addEventListener('load',function(){ __acFit(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(__acFit); });
+    <\/script></head><body>${html}</body></html>`;
 }
 // প্রিন্ট (ভেক্টর — লেখা সবসময় স্বচ্ছ)। সফলভাবে শুরু হলে true, পপ-আপ ব্লক হলে false
 function adPrintWindow(html,title){
@@ -9869,7 +9881,7 @@ function adPrintWindow(html,title){
         }
         var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
         Promise.all([fontsReady, waitImgs()]).then(function(){
-          setTimeout(function(){ window.focus(); window.print(); }, 400);
+          setTimeout(function(){ if(window.__acFit)__acFit(); window.focus(); window.print(); }, 400);
         });
       })();
     <\/script>`;
