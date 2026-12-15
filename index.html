@@ -6388,13 +6388,14 @@ function slExcelDownload(){
     const m=u.match(/[?&]id=([\w-]+)/)||u.match(/\/d\/([\w-]+)/);
     return m?('https://drive.google.com/file/d/'+m[1]+'/view'):u;
   };
-  const rows=[['রোল','নাম','শ্রেণি','ছবির লিংক']];
+  const instName=s=>s.inst_name||((INST||[]).find(x=>String(x.id)===String(s.inst_id))||{}).inst_name||'';
+  const rows=[['রোল','নাম','শ্রেণি','প্রতিষ্ঠান','ছবির লিংক']];
   list.forEach(s=>{
     const r=String(s.roll==null?'':s.roll).trim();
-    rows.push([/^\d+$/.test(r)?Number(r):r, s.name_bn||s.name_en||'', s.class_name||'', link(s)]);
+    rows.push([/^\d+$/.test(r)?Number(r):r, s.name_bn||s.name_en||'', s.class_name||'', instName(s), link(s)]);
   });
   const ws=XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols']=[{wch:10},{wch:30},{wch:16},{wch:55}];
+  ws['!cols']=[{wch:10},{wch:30},{wch:16},{wch:40},{wch:55}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Students');
   const b64=XLSX.write(wb,{bookType:'xlsx',type:'base64'});
@@ -6515,7 +6516,7 @@ async function aiDownload(instId,printOnly,btn){
     const mode=(document.querySelector('input[name="ai-mode"]:checked')||{}).value||'new';
     const todo=mode==='new'?stds.filter(x=>!adIsPrinted(x,eid)):stds;
     if(!todo.length){await showPopup({type:'info',title:'সবাইকে টিক দেওয়া আছে',msg:'এই প্রতিষ্ঠানের সবার "প্রিন্ট হয়েছে" টিক দেওয়া আছে। আবার নিতে চাইলে "সবাই (টিক থাকলেও)" বাছুন।'});return;}
-    stds.length=0;todo.forEach(x=>stds.push(x));
+    const picked=todo.slice(); stds.length=0; picked.forEach(x=>stds.push(x));
     AD_SET=AI_SET;AD_SUBJ_MAP=map;AD_SUBJ=[];window._adInstMode=true;
     const cards=await adBuildCardsForPdf(stds);
     const name='admit-'+String(inst.inst_name||'institution').replace(/[\\/:*?"<>|\s]+/g,'_');
